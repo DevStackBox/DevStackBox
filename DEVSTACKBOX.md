@@ -151,6 +151,8 @@ State the installed app version, chosen PHP executable/full version/ini, project
 
 ## Further documentation
 
+- [Compare DevStackBox and XAMPP for Windows](https://www.devstackbox.com/xampp-alternative)
+- [Set up and verify HTTPS for local development](https://www.devstackbox.com/docs/user-guide/local-https)
 - [Verify two website runtimes and the CLI](https://www.devstackbox.com/docs/getting-started/multiple-php-versions-windows)
 - [Projects, PHP and HTTPS](https://www.devstackbox.com/docs/getting-started/projects)
 - [PHP and extensions](https://www.devstackbox.com/docs/user-guide/php)

@@ -1,41 +1,39 @@
 ---
-title: "Local HTTPS and certificates"
-description: "Set up localhost and project HTTPS and distinguish trust from website health."
+title: "HTTPS for local development on Windows"
+description: "Set up trusted HTTPS for localhost and .test projects with DevStackBox, Apache and mkcert. Verify the certificate and troubleshoot browser warnings."
 ---
 
-# Local HTTPS and certificates
+DevStackBox uses its bundled mkcert tool to create a local certificate authority (CA) for your Windows account. Apache serves a certificate for the hostname you open. This lets you test features such as secure cookies on a local PHP site at an address like `https://shop.test`.
 
-Open **Services → Apache → HTTPS / SSL**. The app manages local certificates with mkcert. Project HTTPS can also be selected from project details.
+New to DevStackBox? [Download the free Windows x64 installer](https://www.devstackbox.com/download) and follow the [installation guide](../getting-started/installation).
 
 ## Localhost setup and repair
 
-1. Review the HTTPS status and configured port.
-2. Use the setup or repair action offered by the screen.
-3. Review any Windows certificate-trust prompt yourself. Trust applies to the local certificate authority, not an internet certificate provider.
-4. Start or restart Apache as required, then refresh the status and test the displayed HTTPS URL.
+1. Open **Services → Apache → HTTPS / SSL**. Check the HTTPS port and the **Windows trust** status.
+2. If setup is needed, select **Set up / repair HTTPS**. Review the trust prompt. Approving it lets this local CA issue certificates trusted by your Windows account.
+3. Start Apache if it is stopped. If the app requests a restart after a configuration change, restart Apache and refresh the status.
+4. Select **Open HTTPS site** for localhost once the live check succeeds. Open the displayed address, including its port. For example, port 443 uses `https://localhost` and port 8443 uses `https://localhost:8443`.
 
-A process listening on the HTTPS port, a certificate on disk and a trusted response are different checks. If another service owns the port, resolve that conflict first.
+![Apache HTTPS status and certificate trust controls](../images/v0.1.19/https.jpg)
 
 ## Project hostnames
 
-1. Connect the site with its intended hostname and aliases.
-2. Enable HTTPS in **Manage project → Website settings** and save.
-3. Inspect the HTTPS result separately from the website response.
-4. Open the exact hostname covered by the certificate.
+1. Open **Projects → Add project / site**, select your existing folder and choose a unique hostname such as `shop.test`. For Laravel, set the document root to the project's `public` folder.
+2. In **Manage project → Website settings**, enable HTTPS for the site and save. Include any aliases you plan to use.
+3. Run **Check health** in project details, then open the site's HTTPS URL. Use the hostname on the certificate, including the port shown by the app.
 
-Localhost certificates cover localhost addresses; a project needs coverage for its hostname/aliases. A trusted HTTPS connection can still return HTTP 404 or 500. Check the document root, dependencies, application routes and logs.
+The localhost certificate covers `localhost`, `127.0.0.1` and `::1`. Each project gets a certificate for its own hostname and aliases. Trust on this PC does not automatically extend to a phone or another developer's PC.
 
 ## Diagnose trust failures
 
-Confirm the hostname, certificate status, system time and whether the local CA was trusted in the environment used by the client. Browser trust policies can differ. Use the app's repair/status workflow and the reported error; do not bypass certificate warnings to declare setup complete.
+| What you see | What to check |
+| --- | --- |
+| Connection refused or port already in use | Check that Apache is running and the URL uses its configured HTTPS port. If another server occupies the port, stop the conflicting service or choose an available port and apply the change. |
+| Browser reports an unknown issuer or name mismatch | Compare the hostname with **Certificate details**. Check Windows trust, the system clock and whether the browser trusts the local CA. Use **Set up / repair HTTPS** and retest without bypassing the warning. |
+| HTTPS connects but the site returns 404 or 500 | Check the project document root, route, dependencies and [Apache and PHP logs](logs). Certificate setup can succeed even when the application returns an error. |
 
-Changes to site configuration are validated and can fail or roll back. If project details reports configuration that needs review, preserve the saved records and recovery copies before reconnecting or repairing the intended site.
+If saving a site reports a configuration error, retain the existing site record and recovery copies while you review the reported path or setting.
 
 ## Backup and privacy
 
-Do not publish local CA private keys or certificate private material. Full backups exclude the HTTPS/SSL directories, so restored configuration may require HTTPS provisioning again. The app's local HTTPS does not make DevStackBox a production internet-hosting service.
-
-See [Projects, PHP & HTTPS](../getting-started/projects), [Full backup](full-backup) and the contributor [HTTPS design notes](https://github.com/DevStackBox/DevStackBox/blob/main/docs/LOCAL-HTTPS.md).
-
-
-![Local HTTPS status and certificate trust controls](../images/v0.1.19/https.jpg)
+Keep the CA private key and certificate private keys on your computer. [Full backups](full-backup) exclude HTTPS private material. After restoring on a different computer, run HTTPS setup there and verify each hostname again. For more on project configuration, see [Projects, PHP and HTTPS](../getting-started/projects).
