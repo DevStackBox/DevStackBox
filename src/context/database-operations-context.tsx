@@ -25,6 +25,7 @@ export interface DatabaseOperation {
   id: string;
   kind: string;
   status: string;
+  phase?: "unpacking" | "compressing" | "finalizing" | "packaging" | "cancelling";
   started: number;
   finished: number | null;
   items: DatabaseOperationItem[];
@@ -51,6 +52,7 @@ export async function databaseInvoke<T>(
 }
 interface Value {
   operations: DatabaseOperation[];
+  starting: DatabaseRequest["kind"] | null;
   active: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -86,7 +88,8 @@ export function DatabaseOperationsProvider({
   }, [toast, t]);
   const [operations, setOperations] = useState<DatabaseOperation[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState<DatabaseRequest["kind"] | null>(null);
+  const [awaitingId, setAwaitingId] = useState<string | null>(null);
   const location = useLocation();
   const seen = useRef(new Map<string, string>());
   const pending = useRef<Promise<void> | null>(null);
@@ -99,6 +102,7 @@ export function DatabaseOperationsProvider({
         "database_operations",
       );
       setOperations(records);
+      setAwaitingId(id => records.some(record => record.id === id) ? null : id);
       setError(null);
       let changed = false;
       for (const record of records) {
@@ -124,7 +128,7 @@ export function DatabaseOperationsProvider({
     document.addEventListener('visibilitychange', focus);
     return () => { window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); };
   }, [reload]);
-  const hasActiveJob = operations.some(op => ['queued', 'running'].includes(op.status));
+  const hasActiveJob = !!awaitingId || operations.some(op => ['queued', 'running'].includes(op.status));
   useEffect(() => {
     if (!hasActiveJob) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -142,17 +146,18 @@ export function DatabaseOperationsProvider({
     return () => { disposed = true; clearTimeout(timer); document.removeEventListener('visibilitychange', schedule); window.removeEventListener('focus', onFocus); window.removeEventListener('blur', onBlur); };
   }, [hasActiveJob, reload]);
   const start = async (request: DatabaseRequest) => {
-    setStarting(true);
+    setStarting(request.kind);
     try {
       const id = await databaseInvoke<string>("start_database_operation", {
         request,
       });
       seen.current.set(id, 'queued');
+      setAwaitingId(id);
       await pending.current;
       await reload();
       return id;
     } finally {
-      setStarting(false);
+      setStarting(null);
     }
   };
   const cancel = async (id: string) => {
@@ -160,8 +165,7 @@ export function DatabaseOperationsProvider({
     await reload();
   };
   const active =
-    starting ||
-    operations.some((op) => ["queued", "running"].includes(op.status));
+    !!starting || hasActiveJob;
   useEffect(() => {
     const prevent = (event: BeforeUnloadEvent) => {
       if (active) {
@@ -174,7 +178,7 @@ export function DatabaseOperationsProvider({
   }, [active]);
   return (
     <Context.Provider
-      value={{ operations, active, error, reload, start, cancel }}
+      value={{ operations, starting, active, error, reload, start, cancel }}
     >
       {children}
     </Context.Provider>

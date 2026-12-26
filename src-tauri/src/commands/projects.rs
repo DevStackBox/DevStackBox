@@ -169,6 +169,13 @@ mod tests {
 }
 
 #[tauri::command]
+pub async fn open_default_web_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let folder = user_www_dir();
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    open_project_folder(app, folder.to_string_lossy().into_owned()).await
+}
+
+#[tauri::command]
 pub async fn open_project_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
     if !path.is_absolute() || !path.is_dir() {

@@ -5,6 +5,34 @@ description: "Configure startup, language, appearance and updates, and find supp
 
 # Settings, tray and About
 
+## Local MCP preview
+
+In builds with **Settings → Local MCP**, choose **Set up a connection**. Copy the one-time JSON into a trusted local client that supports stdio MCP servers. Keep DevStackBox open. Start the client and return to Settings within two minutes. Match the last eight characters of the invitation and approve only the permissions you need. Decline unexpected connections. A helper process ID cannot verify the identity of an editor.
+
+- **Apache and MySQL status** shares cached running states and their age. An unknown value means no reliable observation is available.
+- Select projects to share their IDs, hostnames, enabled states, HTTPS configuration and whether the web folder exists. Health checks do not request a page. Paths, credentials and database contents stay private. Your client may send shared data to its AI provider.
+- Choose **Disconnect** or **Disconnect all** to revoke access. Each connection ends after an hour at most. Remove expired entries from your client and generate a new configuration to reconnect.
+
+Runtime access shares all local PHP branches and their installation status through `list_php_runtimes`. Combining it with project access allows `get_project_environment_report` for those projects, including PHP selection and Composer availability. A missing or unverifiable installation receipt can cause a version to appear unknown. Project access alone allows `list_projects` and `get_project_health`. Service access allows `get_stack_status`.
+
+### Approve individual actions
+
+Read access alone cannot change your stack. To try attended actions, check **Allow action requests** when connecting. Keep **Settings → Local MCP** open while the client calls `request_local_action`. Review the session, action, target and value. Choose **Approve once** or **Decline** within 60 seconds. Send one request at a time. Disconnecting or cancelling does not undo work already approved. If a client times out, check the local result before retrying.
+
+| Request | Required access in addition to action requests |
+| --- | --- |
+| `start`, `stop`, `restart` with apache or mysql, `ports`, `apache_config`, `log_summary` | Apache and MySQL status. Log summaries share counts of keywords only. |
+| `register_project` with a new .test hostname | Apache and MySQL status. Select a folder locally and check the public web root before confirming. Connect again to share the new project. |
+| `live_check` | Selected project. Requests can execute application code. |
+| `project_https` | Selected project and stack access. Manage certificate trust separately. |
+| `project_php`, `composer` | Selected project and runtime access. Pass a branch or default for PHP, or validate, platform or install for Composer. |
+| `extensions`, `extension_on`, `extension_off`, `download_php`, `php_limits`, `apply_import_limits` | Runtime access. Extension edits affect the default branch. Review changes and restart Apache when appropriate. |
+| `database_schema`, `create_database`, `backup_database` | Approve the named local database individually. Schema shares object names and statistics. Backups stay on disk. |
+| `open_workflow` | Opens a local workspace for projects, HTTPS, php.ini, database accounts, imports, exports or restores. Complete the operation manually. |
+
+For a first test, ask your client to request `ports` and decline it. Request it again and approve once. A port already in use may belong to a running service. No arbitrary SQL or shell command is accepted. Never paste database passwords or private keys into the client.
+
+
 Open **Settings → General**. Changes have different activation times; follow the hint beside each setting.
 
 ## Appearance and language
@@ -15,7 +43,19 @@ Choose Light, Dark or System theme and English or Hindi UI language. Header cont
 
 **Launch at login** controls whether Windows starts DevStackBox when you sign in. It is distinct from **Auto-start Apache** and **Auto-start MySQL**, which apply when DevStackBox opens.
 
-**Minimize to tray on close** hides the window and keeps the app available in the tray. Click or double-click the tray icon to reopen a hidden or minimized window. Right-click for Apache and MySQL start or stop commands, phpMyAdmin, the default web folder and Quit DevStackBox. Open phpMyAdmin is available when both services are running. If your version shows **Show DevStackBox**, use that menu item to reopen the window. An active database operation blocks Quit. Quit exits the app; do not use window disappearance as proof that every server has stopped. Use **Stop All** and verify service state when you need the stack shut down.
+Opening DevStackBox again from Start brings back the existing window for that installation and profile. A minimized or hidden window reopens on the same page. If another profile or a maintenance command owns the installation, wait for it to finish or quit the other copy first.
+
+**Minimize to tray on close** hides the window and keeps the app available in the tray. Click or double-click the tray icon to reopen a hidden or minimized window. Right-click for Apache and MySQL start or stop commands, phpMyAdmin, **Open Projects** and Quit DevStackBox. You can open the default web folder from Projects. Open phpMyAdmin is available when both services are running. If your version shows **Show DevStackBox**, use that menu item to reopen the window. An active database operation blocks Quit.
+
+### When quitting DevStackBox
+
+In **Settings → General**, choose how a full exit handles running services. Closing the window uses the same choice when minimize to tray is off.
+
+- **Ask every time** shows the running services. Choose **Cancel** to stay in the app or select **Remember my choice** to skip future prompts. When both services are stopped, Quit exits directly.
+- **Stop services and quit** checks MySQL connections and transactions, stops Apache first and requests a normal MySQL shutdown. If a check fails, DevStackBox stays open. Check each service before retrying because Apache may already have stopped. Finish or roll back open transactions and disconnect other database clients first.
+- **Keep services running and quit** closes the desktop app. Local sites and database connections can remain available. Open DevStackBox again to manage them.
+
+Use Quit for a controlled exit. A forced process termination or Windows shutdown can interrupt the application before these checks finish.
 
 ## Updates
 

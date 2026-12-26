@@ -7,6 +7,7 @@ import {
   Loader2,
   RefreshCw,
   PackageCheck,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +53,7 @@ const BRANCH_NOTES: Record<
     ],
   },
   "8.2": {
-    description: "Readonly classes and enums",
+    description: "Readonly classes and enums - legacy projects only",
     features: [
       "Readonly classes",
       "Disjunctive Normal Form",
@@ -60,6 +61,18 @@ const BRANCH_NOTES: Record<
     ],
   },
 };
+
+// A project pinned to a PHP branch this build no longer offers. Surfaced so a
+// retired pin can be reassigned without Apache having to start first.
+interface UnsupportedPin {
+  projectId: string;
+  domain: string;
+  enabled: boolean;
+  branch: string;
+  retiredOn: string | null;
+  blocksApache: boolean;
+  message: string;
+}
 
 interface DownloadProgressPayload {
   version: string;
@@ -84,6 +97,60 @@ export function PhpVersionsPage() {
   const [progress, setProgress] = useState<
     Record<string, DownloadProgressPayload>
   >({});
+  const [pins, setPins] = useState<UnsupportedPin[]>([]);
+  const [repairing, setRepairing] = useState<string | null>(null);
+
+  const loadPins = useCallback(async () => {
+    if (!isTauri()) return;
+    try {
+      setPins(
+        (await safeInvoke<UnsupportedPin[]>(
+          TAURI_COMMANDS.php.listUnsupportedPins,
+        )) ?? [],
+      );
+    } catch {
+      // The repair banner is advisory; a failure here must not hide versions.
+      setPins([]);
+    }
+  }, []);
+
+  // Apache validates every enabled site when committing configuration.
+  const blockers = pins.filter(pin => pin.blocksApache);
+  const repairPin = useCallback(
+    async (reviewed: UnsupportedPin[], version: string | null) => {
+      const pin = reviewed[0];
+      setRepairing(pin.projectId);
+      try {
+        await safeInvoke(TAURI_COMMANDS.php.repairPins, {
+          reviewed: reviewed.map(({ projectId, domain, branch, enabled }) => ({ projectId, domain, branch, enabled })),
+          version,
+        });
+        toast({
+          title: t("php.pinRepaired", "Project PHP updated"),
+          description: t(
+            "php.pinRepairedBody",
+            "{{domain}} now uses {{choice}}.",
+            {
+              domain: reviewed.map(p => p.domain).join(", "),
+              choice: version
+                ? `PHP ${version}`
+                : t("php.inheritDefault", "the default PHP version"),
+            },
+          ),
+        });
+        await loadPins();
+      } catch (e) {
+        toast({
+          variant: "destructive",
+          title: t("php.pinRepairFailed", "Could not update project"),
+          description: String(e),
+        });
+      } finally {
+        setRepairing(null);
+      }
+    },
+    [loadPins, t, toast],
+  );
 
   const loadVersions = useCallback(async (fresh = false) => {
     setLoading(true);
@@ -126,7 +193,8 @@ export function PhpVersionsPage() {
   // Load versions on mount.
   useEffect(() => {
     loadVersions();
-  }, [loadVersions]);
+    loadPins();
+  }, [loadVersions, loadPins]);
 
   // Subscribe to backend download progress events while this page is mounted.
   useEffect(() => {
@@ -276,6 +344,7 @@ export function PhpVersionsPage() {
         </Badge>
       );
     }
+    // The end-of-life badge is rendered with the branch details below.
     if (v.end_of_life) return null;
     return <Badge variant="outline">{t("php.available", "Available")}</Badge>;
   };
@@ -289,9 +358,6 @@ export function PhpVersionsPage() {
           {t("php.stage." + p!.stage, p!.stage)}
         </Button>
       );
-    }
-    if (v.end_of_life) {
-      return <Button disabled size="sm" variant="outline">{t("php.unsupported", "Unsupported")}</Button>;
     }
     if (v.update_available) {
       return (
@@ -339,6 +405,74 @@ export function PhpVersionsPage() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
     >
+      {pins.length > 0 && (
+        <Card className="mb-4 border-destructive/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+              {t("php.pinsTitle", "Projects need a supported PHP version")}
+            </CardTitle>
+            <CardDescription>
+              {t(
+                "php.pinsDescription",
+                "These projects are pinned to a PHP branch this version no longer offers. An enabled project with an unsupported pin prevents Apache from starting for every site.",
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {pins.map((pin) => (
+              <div
+                key={pin.projectId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">{pin.domain}</span>
+                    <Badge variant="outline" className="font-mono">
+                      PHP {pin.branch}
+                    </Badge>
+                    {pin.blocksApache && (
+                      <Badge variant="destructive">
+                        {t("php.pinBlocksApache", "Blocks Apache")}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {pin.message}
+                  </p>
+                </div>
+                {(blockers.length === 0 || (blockers.length === 1 && pin.blocksApache)) && <div className="flex shrink-0 gap-2">
+                  <Button
+                    size="sm"
+                    disabled={repairing !== null}
+                    onClick={() => repairPin([pin], BUNDLED_DEFAULT_VERSION)}
+                  >
+                    {repairing === pin.projectId && (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    )}
+                    {t("php.pinUseBundled", "Use PHP {{version}}", {
+                      version: BUNDLED_DEFAULT_VERSION,
+                    })}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={repairing !== null}
+                    onClick={() => repairPin([pin], null)}
+                  >
+                    {t("php.pinInherit", "Inherit default")}
+                  </Button>
+                </div>}
+              </div>
+            ))}
+            {blockers.length > 1 && (
+              <Button disabled={repairing !== null} onClick={() => repairPin(blockers, BUNDLED_DEFAULT_VERSION)}>
+                {t("php.repairBlockingPins", { count: blockers.length, version: BUNDLED_DEFAULT_VERSION })}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -353,14 +487,14 @@ export function PhpVersionsPage() {
               <CardDescription>
                 {t(
                   "php.versionDescription",
-                  "PHP 8.3 ships with DevStackBox. Other versions are downloaded on demand from windows.php.net and installed alongside it.",
+                  "PHP 8.3 ships with DevStackBox. Other versions are downloaded on demand from downloads.php.net and installed alongside it.",
                 )}
               </CardDescription>
             </div>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void loadVersions(true)}
+              onClick={() => { void loadVersions(true); void loadPins(); }}
               disabled={loading}
             >
               <RefreshCw
@@ -419,7 +553,7 @@ export function PhpVersionsPage() {
                       </p>
                     )}
                     {v.installed && !v.installed_version && <p className="text-xs text-destructive mt-1">{t("php.versionUnknown", "Installed patch version could not be read.")}</p>}
-                    {v.end_of_life && <p className="text-xs text-destructive mt-1">{t("php.endOfLifeHint", "PHP 8.1 no longer receives upstream security releases. Move projects to a supported branch; downloads and activation are disabled.")}</p>}
+                    {v.end_of_life && <p className="text-xs text-destructive mt-1">{t("php.endOfLifeHint", "This branch no longer receives upstream security releases. It stays available for legacy projects, but move projects to a supported branch when you can.")}</p>}
                     {v.release_error && <div className="text-xs text-muted-foreground mt-1"><p>{t("php.releaseCheckFailed", "Could not check for a patched release. Refresh to retry.")}</p><p className="mt-1 break-words select-text">{v.release_error}</p></div>}
                     {isDownloading && (
                       <div className="mt-1.5 space-y-0.5">

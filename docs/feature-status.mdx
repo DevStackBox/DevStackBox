@@ -206,7 +206,7 @@ Project details can read Apache and runtime-specific PHP errors. Configuration c
 | --------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------- |
 | Tray icon appears           | DONE   | Tauri tray-icon plugin                                                                                                  |
 | Minimize to tray            | DONE   | X close button hides to tray (CloseRequested intercepted in `lib.rs`); first-time OS notification shown via `notify.ts` |
-| Tray context menu | DONE | Window, service, phpMyAdmin, default web folder and quit actions. |
+| Tray context menu | DONE | Window, service, phpMyAdmin, Projects and quit actions. |
 | Tray activation | Updated in source | Single-click and double-click reveal and focus the same window, including when minimized. |
 | Tray service status | Updated in source | The native monitor supplies Apache and MySQL state to the tray and service dashboard. |
 | Tray service start/stop | Updated in source | Explicit Start and Stop commands use the same backend operation guards as the main window. |
@@ -291,7 +291,7 @@ Project details can read Apache and runtime-specific PHP errors. Configuration c
 | Show active vhosts on dashboard            | DONE    | Dashboard card lists all configured vhosts with enabled/disabled badge and a Manage link to the vhosts page                                                                   |
 | localhost always works with user vhosts    | DONE    | configVersion 9 template places localhost VirtualHost first with phpMyAdmin Alias inside, preventing name-based vhost mode from breaking `localhost/phpmyadmin`                |
 | HTTPS per virtual host | DONE | v0.1.12: certificates cover each enabled site and aliases. |
-| Project details and per-project website PHP | DONE | v0.1.12: installed runtimes only; independent HTTP/HTTPS selection. Terminal still uses global PHP. |
+| Project details and per-project website PHP | DONE | v0.1.12: installed runtimes only; independent HTTP/HTTPS selection. Project terminal tabs use the saved selection. |
 
 ---
 

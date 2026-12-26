@@ -83,8 +83,7 @@ fn spawn_pty_output_forwarder(app: AppHandle, session_id: String, reader: Box<dy
     });
 }
 
-fn build_shell_path(base_path: &Path) -> String {
-    let php_path = active_php_dir();
+fn build_shell_path(base_path: &Path, php_path: &Path) -> String {
     let mysql_bin = get_mysql_bin_dir(base_path);
     let existing_path = std::env::var("PATH").unwrap_or_default();
     format!(
@@ -128,9 +127,29 @@ pub async fn spawn_terminal(
     state: tauri::State<'_, Arc<TerminalSessions>>,
     session_id: String,
     shell_type_id: String,
+    project_id: Option<String>,
 ) -> Result<(), String> {
     let base_path = get_installation_path();
-    let new_path = build_shell_path(&base_path);
+    let project = if let Some(id) = project_id {
+        if !matches!(shell_type_id.as_str(), "shell" | "cmd" | "powershell" | "php-cli") {
+            return Err("Choose a project shell or PHP terminal.".into());
+        }
+        let _site = super::ssl::SITE_LOCK.lock().await;
+        let _config = super::ssl::lock_configuration()?;
+        let site = super::vhosts::load_vhosts()?.into_iter().find(|site| site.id == id)
+            .ok_or("Project no longer exists. Refresh Projects.")?;
+        let folder = crate::core::environment::project_folder(&site)?;
+        let runtime = crate::core::environment::ProjectPhp::resolve(&site)?;
+        if !runtime.cli().is_file() || !runtime.ini.is_file() {
+            return Err("Project PHP or php.ini is missing. Repair PHP before opening a terminal.".into());
+        }
+        Some((folder, runtime))
+    } else {
+        None
+    };
+    let php_dir = project.as_ref().map(|(_, runtime)| runtime.directory.clone())
+        .unwrap_or_else(active_php_dir);
+    let new_path = build_shell_path(&base_path, &php_dir);
 
     let pty_system = native_pty_system();
     let pair = pty_system
@@ -149,7 +168,7 @@ pub async fn spawn_terminal(
         command
     } else {
         let executable = match shell_type_id.as_str() {
-            "php-cli" => active_php_dir().join("php.exe"),
+            "php-cli" => php_dir.join("php.exe"),
             "mysql-cli" => {
                 crate::utils::mysql_connection::prepare_mysql_client()?;
                 crate::utils::paths::get_mysql_client_exe(&base_path)
@@ -177,8 +196,19 @@ pub async fn spawn_terminal(
         }
     }
     cmd.env("PATH", &new_path);
-    cmd.env("PHPRC", user_config_dir());
-    cmd.cwd(user_www_dir());
+    cmd.env("DSB_COMPOSER_PHAR", base_path.join("tools/composer/composer.phar"));
+    if let Some((folder, runtime)) = project {
+        cmd.env("PHPRC", crate::utils::php_defaults::ini_argument(&runtime.ini));
+        cmd.env_remove("PHP_INI_SCAN_DIR");
+        cmd.env_remove("MYSQL_PWD");
+        cmd.env_remove("COMPOSER_AUTH");
+        cmd.env_remove("COMPOSER");
+        cmd.env("NoDefaultCurrentDirectoryInExePath", "1");
+        cmd.cwd(folder);
+    } else {
+        cmd.env("PHPRC", crate::utils::php_defaults::ini_argument(&user_config_dir()));
+        cmd.cwd(user_www_dir());
+    }
 
     let child = pair
         .slave

@@ -11,10 +11,17 @@ assert (install/'qualification.marker').is_file() and (profile/'qualification.ma
 evidence = root/'gui-containment'; evidence.mkdir(exist_ok=True)
 port = next(l.split('=')[1] for l in (profile/'config/my.cnf').read_text().splitlines() if l.startswith('port='))
 flags = subprocess.CREATE_NO_WINDOW
+def fixture_server():
+    try:
+        return pathlib.Path(query('SELECT @@datadir').replace(chr(92)*2,chr(92))).resolve() == (profile/'mysql-data').resolve()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        return False
+
 def query(sql):
-    r = subprocess.run([str(install/'mysql/bin/mysql.exe'),'--no-defaults','-h','127.0.0.1','--protocol=TCP','-P',port,'-u','root','-N','-B'],input=sql,text=True,capture_output=True,creationflags=flags,timeout=30)
+    r = subprocess.run([str(install/'mysql/bin/mysql.exe'),'--no-defaults','-h','127.0.0.1','--protocol=TCP','-P',port,'-u','root','-N','-B','--unbuffered','--skip-reconnect'],input=sql.rstrip().rstrip(';')+";\nSELECT 'dsb_fixture_done';\n",text=True,capture_output=True,creationflags=flags,timeout=30)
     if r.returncode: raise RuntimeError(r.stderr)
-    return r.stdout.strip()
+    if not r.stdout.endswith("dsb_fixture_done\n"): raise RuntimeError("Incomplete fixture response")
+    return r.stdout.removesuffix("dsb_fixture_done\n").strip()
 def launch():
     env = os.environ.copy(); env.update(DEVSTACKBOX_DATA_DIR=str(profile), WEBVIEW2_USER_DATA_FOLDER=str(evidence/'webview'))
     with (evidence/f'app-{time.time_ns()}.log').open('w') as log:
@@ -22,13 +29,16 @@ def launch():
     (evidence/'app-pid.json').write_text(json.dumps(dict(pid=app.pid)))
     return app.pid
 action = sys.argv[2]
+if action != 'start' and not fixture_server(): raise RuntimeError('Unexpected MySQL data directory')
 if action == 'start':
+    shutil.copy2(repo/'desktop.owner',install/'desktop.owner')
     shutil.copy2(repo/'src-tauri/target/release/devstackbox.exe',install/'devstackbox.exe')
     with (evidence/'server.log').open('w') as log:
         server = subprocess.Popen([str(install/'mysql/bin/mysqld.exe'),f'--defaults-file={profile/"config/my.cnf"}'],stdout=log,stderr=log,creationflags=flags)
     for _ in range(100):
         try: query('SELECT 1'); break
         except RuntimeError: time.sleep(.2)
+    if server.poll() is not None or not fixture_server(): raise RuntimeError('Unexpected MySQL data directory')
     query("UPDATE qual.sentinel SET value='original'")
     (install/'www/sentinel.txt').write_text('original')
     archive = profile/'backups/full/gui-interruption.zip'

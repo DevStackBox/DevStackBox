@@ -223,16 +223,9 @@ fn run_mysql_scalar(query: &str) -> Option<String> {
     if prepare_mysql_client().is_err() {
         return None;
     }
-    let output = mysql_command()
-        .ok()?
-        .args(["--batch", "--skip-column-names", "-e", query])
-        .output()
-        .ok()?;
-    if output.status.success() {
-        Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        None
-    }
+    let value = crate::utils::database_io::query(mysql_command().ok()?, query).ok()?;
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
 }
 
 fn check_mysql(findings: &mut Vec<SecurityFinding>) {

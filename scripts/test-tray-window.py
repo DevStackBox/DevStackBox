@@ -29,9 +29,25 @@ def check_window(executable, directory):
     enum_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     program = directory / "devstackbox.exe"
     shutil.copyfile(executable, program)
+    shutil.copyfile(Path(__file__).resolve().parents[1] / "desktop.owner", directory / "desktop.owner")
     env = dict(os.environ, DEVSTACKBOX_DATA_DIR=str(directory / "profile"),
                WEBVIEW2_USER_DATA_FOLDER=str(directory / "webview"))
     process = subprocess.Popen([str(program)], cwd=directory, env=env)
+
+    def relaunch(count=1):
+        # Same executable and no arguments, as used by the Start menu shortcut.
+        children = []
+        try:
+            for _ in range(count):
+                children.append(subprocess.Popen([str(program)], cwd=directory, env=env))
+            for child in children:
+                assert child.wait(timeout=10) == 0, "Secondary launch failed"
+            assert process.poll() is None, "Original app exited"
+        finally:
+            for child in children:
+                if child.poll() is None:
+                    child.terminate()
+                    child.wait(timeout=5)
 
     def windows():
         found = {}
@@ -50,10 +66,12 @@ def check_window(executable, directory):
         return found
 
     try:
+        wait_for(lambda: (directory / "profile" / "desktop.owner").exists(), "Missing profile lock")
+        relaunch(6)
         main = wait_for(lambda: windows().get("Tauri Window"), "Missing main window")
         tray = wait_for(lambda: windows().get("tray_icon_app"), "Missing tray window")
 
-        # tray-icon 0.23.1 registers 6002 as the shell notification callback.
+        # tray-icon 0.27.0 registers 6002 as the shell notification callback.
         # WM_LBUTTONDOWN, WM_LBUTTONUP and WM_LBUTTONDBLCLK follow Explorer's sequence.
         def click(double=False):
             for message in ([0x201, 0x202, 0x203, 0x202] if double else [0x201, 0x202]):
@@ -65,17 +83,33 @@ def check_window(executable, directory):
 
         assert user32.PostMessageW(main, 0x10, 0, 0)  # WM_CLOSE goes through close-to-tray.
         wait_for(lambda: not user32.IsWindowVisible(main), "Close did not hide the window")
+        status = subprocess.run([str(program), "--https-status"], cwd=directory, env=env,
+                                capture_output=True, timeout=10)
+        assert status.returncode == 1, "Maintenance bypassed the desktop owner"
+        assert not user32.IsWindowVisible(main), "Maintenance unexpectedly opened the window"
+        relaunch(4)
+        wait_for(restored, "Start menu did not reopen the hidden window")
+        assert user32.PostMessageW(main, 0x10, 0, 0)
+        wait_for(lambda: not user32.IsWindowVisible(main), "Close did not hide after relaunch")
         click()
         wait_for(restored, "Single-click did not reopen the hidden window")
 
         user32.ShowWindow(main, 6)  # SW_MINIMIZE
         wait_for(lambda: user32.IsIconic(main), "Window did not minimize")
+        relaunch()
+        wait_for(restored, "Start menu did not restore minimized window")
+        user32.ShowWindow(main, 6)
+        wait_for(lambda: user32.IsIconic(main), "Window did not minimize again")
         click(double=True)
         wait_for(restored, "Double-click did not restore the minimized window")
 
+        relaunch()
+        assert restored(), "Visible window disappeared on relaunch"
         user32.ShowWindow(main, 3)  # SW_MAXIMIZE
         click(double=True)
         time.sleep(0.3)
+        relaunch()
+        assert windows().get("tray_icon_app") == tray, "Relaunch replaced the tray"
         assert restored() and user32.IsZoomed(main), "Double-click lost the maximized state"
         click()
         time.sleep(0.3)
@@ -100,4 +134,4 @@ if __name__ == "__main__":
         parser.error("This test needs Windows Explorer.")
     with tempfile.TemporaryDirectory(prefix="dsb-tray-window-",ignore_cleanup_errors=True) as sandbox:
         check_window(args.executable.resolve(strict=True), Path(sandbox))
-    print("PASS: hidden, minimized, visible and maximized activation and native context menu")
+    print("PASS: repeated launches, hidden, minimized, visible and maximized activation and native context menu")

@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::env;
 use std::path::PathBuf;
 
-use crate::commands::apache::{start_apache, stop_apache};
-use crate::commands::mysql::{start_mysql, stop_mysql};
+use crate::commands::apache::start_apache;
+use crate::commands::mysql::start_mysql;
 use crate::utils::app_settings::{read_app_settings, write_app_settings, AppSettings};
 use crate::utils::paths::{
     ensure_user_data_dirs, get_apache_exe, get_installation_path, get_mysqld_exe,
@@ -198,20 +198,10 @@ pub async fn debug_installation() -> Result<HashMap<String, String>, String> {
 
 #[tauri::command]
 pub async fn stop_all_services() -> Result<String, String> {
-    let mut results = Vec::new();
-
-    match stop_mysql().await {
-        Ok(_) => results.push("MySQL stopped".to_string()),
-        Err(e) => results.push(format!("MySQL stop failed: {}", e)),
-    }
-
-    match stop_apache().await {
-        Ok(_) => results.push("Apache stopped".to_string()),
-        Err(e) => results.push(format!("Apache stop failed: {}", e)),
-    }
-
-    let summary = results.join("; ");
-    if results.iter().any(|result| result.contains(" failed:")) { Err(summary) } else { Ok(summary) }
+    let _maintenance = super::log_management::MaintenanceAfterStop;
+    tauri::async_runtime::spawn_blocking(super::shutdown::stop_for_maintenance)
+        .await.map_err(|_| "Service shutdown could not be verified.")??;
+    Ok("Apache and MySQL stopped".into())
 }
 
 #[tauri::command]

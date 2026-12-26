@@ -14,7 +14,9 @@ Open **Services** to manage the bundled Apache and MySQL servers and inspect the
 1. Choose **Start** on the service you need, or use **Start All**.
 2. Wait for the status to settle. Read the error if startup fails; repeatedly pressing Start does not fix a port or configuration problem.
 3. Open localhost or phpMyAdmin from the appropriate card to test a request.
-4. Use **Stop** before replacing runtime files. **Restart All** interrupts requests and database connections; save work before using it.
+4. Use **Stop** before replacing runtime files. Before stopping MySQL or restarting the stack, finish database jobs, commit or roll back transactions and disconnect clients.
+
+**Stop All** checks MySQL first, stops Apache, then checks MySQL again before requesting a normal shutdown. If MySQL is busy or DevStackBox cannot verify which server is running, check both service statuses before retrying. Apache may already have stopped. DevStackBox leaves MySQL to finish shutdown if the check times out.
 
 The Services page links to dedicated Apache, MySQL and PHP workspaces. Overflow and context menus provide configuration and log shortcuts.
 

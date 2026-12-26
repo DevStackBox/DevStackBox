@@ -9,8 +9,8 @@ vi.mock("@/lib/tauri", () => ({ safeInvoke: mocks.invoke, isTauri: () => true })
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 afterEach(() => vi.clearAllMocks());
 
-async function render(versions: object[]) {
-  mocks.invoke.mockImplementation(async (command: string) => command === "get_php_versions" ? versions : true);
+async function render(versions: object[], pins: object[] = []) {
+  mocks.invoke.mockImplementation(async (command: string) => command === "get_php_versions" ? versions : command === "list_unsupported_project_pins" ? pins : true);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("__TAURI_INTERNALS__", { transformCallback: () => 1, invoke: async () => 1 });
   const host = document.createElement("div");
@@ -30,6 +30,33 @@ describe("PHP version manager", () => {
     await act(async () => update.click());
     expect(mocks.invoke).toHaveBeenCalledWith("download_php_version", { version: "8.3" });
     await view.dispose();
+  });
+  it("keeps all optional branches downloadable even after the 8.2 support warning", async () => {
+    const branches = ["8.2", "8.4", "8.5"];
+    const view = await render([
+      { version: "8.3", installed: true, is_active: true, installed_version: "8.3.38" },
+      ...branches.map(version => ({ version, installed: false, latest_version: version + ".37", end_of_life: version === "8.2" })),
+    ]);
+    try {
+      const downloads = [...view.host.querySelectorAll("button")].filter(b => b.textContent?.includes("Download"));
+      expect(downloads).toHaveLength(3);
+      for (const branch of branches) {
+        expect(downloads.find(b => b.textContent?.includes(branch + ".37"))?.disabled).toBe(false);
+      }
+      expect(view.host.textContent).toContain("End of life");
+    } finally { await view.dispose(); }
+  });
+  it("submits only the reviewed Apache blockers as one repair", async () => {
+    const pins = ["one", "two", "disabled"].map(projectId => ({
+      projectId, branch: "8.1", domain: projectId + ".test", enabled: projectId !== "disabled",
+    }));
+    const view = await render([], pins.map(p => ({ ...p, blocksApache: p.enabled })));
+    try {
+      const repair = [...view.host.querySelectorAll("button")].find(b => b.textContent?.includes("all 2 projects blocking Apache"));
+      expect(repair).toBeDefined();
+      await act(async () => repair!.click());
+      expect(mocks.invoke).toHaveBeenCalledWith("repair_project_php_pins", { reviewed: pins.slice(0, 2), version: "8.3" });
+    } finally { await view.dispose(); }
   });
   it("hides PHP 8.1 and keeps installed versions visible when offline", async () => {
     const view = await render([

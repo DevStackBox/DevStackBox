@@ -14,6 +14,7 @@ import {
 import { DEFAULT_SHELL, type ShellType } from "@/lib/shell-types";
 
 export interface TerminalTab {
+  projectId?: string;
   id: string;
   shellType: ShellType;
   title: string;
@@ -24,7 +25,7 @@ export interface TerminalContextValue {
   tabs: TerminalTab[];
   activeTabId: string | null;
   canCreateTab: boolean;
-  createTab: (shellType: ShellType) => void;
+  createTab: (shellType: ShellType, project?: { id: string; domain: string }) => void;
   closeTab: (tabId: string) => void;
   switchTab: (tabId: string) => void;
 }
@@ -56,9 +57,13 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const canCreateTab = useMemo(() => tabs.length < MAX_TABS, [tabs.length]);
 
   const createTab = useCallback(
-    (shellType: ShellType) => {
+    (shellType: ShellType, project?: { id: string; domain: string }) => {
       if (tabs.length >= MAX_TABS) return;
       const tab = buildTab(shellType);
+      if (project) {
+        tab.projectId = project.id;
+        tab.title = project.domain;
+      }
       setTabs((prev) => {
         if (prev.length >= MAX_TABS) return prev;
         setActiveTabId(tab.id);

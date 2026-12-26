@@ -1,6 +1,6 @@
 [package]
 name = "devstackbox"
-version = "0.1.22"
+version = "0.1.23"
 description = "A lightweight, portable, open-source local development environment for PHP developers"
 authors = ["Nomad Programmer <hello@devstackbox.com>"]
 edition = "2021"
@@ -15,6 +15,7 @@ name = "devstackbox_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+serde_json = "1"
 tauri-build = { version = "2.0", features = [] }
 
 [dependencies]
@@ -22,7 +23,7 @@ rfd = "0.15"
 sha2 = "0.10"
 flate2 = "1"
 tauri = { version = "2.1", features = ["tray-icon", "image-ico", "image-png"] }
-tauri-plugin-updater = "2.0"
+tauri-plugin-updater = "2.14.1"
 tauri-plugin-process = "2.0"
 tauri-plugin-opener = "2.0"
 serde = { version = "1.0", features = ["derive"] }
@@ -31,9 +32,9 @@ url = "2"
 tokio = { version = "1.0", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "native-tls", "stream", "json"] }
 futures-util = "0.3"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
 portable-pty = "0.8"
 
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Security"] }
+windows-sys = { version = "0.59", features = ["Win32_UI_Controls", "Win32_UI_WindowsAndMessaging", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Security", "Win32_System_IO", "Win32_Storage_FileSystem", "Wdk_Foundation", "Wdk_Storage_FileSystem"] }

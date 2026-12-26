@@ -71,8 +71,6 @@ ${StrLoc}
 
 Var LogStartTick
 Var ValidationFailures
-Var LogApacheStopped
-Var LogMysqlStopped
 ; Declared before hooks so Functions in hooks.nsh can reference $UpdateMode.
 Var UpdateMode
 
@@ -433,6 +431,8 @@ Function PageLeaveReinstall
   ${EndIf}
 
   reinst_uninstall:
+    StrCpy $INSTDIR "C:\devstackbox"
+    Call DsbStopServicesBeforeUpgrade
     HideWindow
     ClearErrors
 
@@ -914,9 +914,8 @@ Section Install
   !insertmacro DsbDebugLog "Section Install entered"
   SetOutPath $INSTDIR
 
-  ; Close DevStackBox first - then PREINSTALL stops Apache/MySQL and preserves www.
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
-  DetailPrint "Application is not running."
+  ; PREINSTALL checks for running processes before changing files.
+  DetailPrint "Checking whether DevStackBox is running..."
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
@@ -1082,8 +1081,6 @@ Function un.onInit
   ; before the user clicks Uninstall on the confirm page.
   StrCpy $KeepWwwCheckboxState 1
   StrCpy $KeepUserDataCheckboxState 1
-  StrCpy $LogApacheStopped 0
-  StrCpy $LogMysqlStopped 0
 FunctionEnd
 
 Section Uninstall
@@ -1091,10 +1088,9 @@ Section Uninstall
   !insertmacro UninstallBegin
 
   !insertmacro LogPhase 1 8 "Checking application"
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
-  !insertmacro LogPhase 2 8 "Stopping services"
-  !insertmacro StopDevStackBoxServices
+  !insertmacro LogPhase 2 8 "Checking services and file locks"
+  !insertmacro RequireIdleInstallation
 
   !insertmacro LogPhase 3 8 "Preserving user data"
   !insertmacro PreserveWebsiteFolder

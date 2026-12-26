@@ -74,6 +74,10 @@
       "guide": "user-guide/php"
     },
     {
+      "route": "/services/php/composer",
+      "guide": "user-guide/php"
+    },
+    {
       "route": "/services/php/versions",
       "guide": "user-guide/php"
     },
@@ -104,6 +108,10 @@
     {
       "route": "/settings/backup",
       "guide": "user-guide/full-backup"
+    },
+    {
+      "route": "/settings/mcp",
+      "guide": "user-guide/settings"
     },
     {
       "route": "/settings/xampp-import",

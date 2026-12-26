@@ -8,6 +8,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json")));
 const config = JSON.parse(fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json")));
 if (config.bundle.resources["../packaging/phpmyadmin-runtime"] !== "phpmyadmin" || config.bundle.resources["../phpmyadmin"]) throw new Error("Installer must use only the staged phpMyAdmin payload");
+if (config.bundle.resources["../desktop.owner"] !== "desktop.owner" || !fs.statSync(path.join(root, "desktop.owner")).isFile()) {
+  throw new Error("Installer must include the desktop ownership marker beside the executable");
+}
 stagePhpMyAdmin();
 if (config.bundle.resources["../packaging/php-cli"] !== "bin") throw new Error("Installer must include the PHP CLI launcher");
 execFileSync(process.execPath, [path.join(root, "scripts/build-php-cli.mjs")], { stdio: "inherit" });
@@ -28,7 +31,19 @@ if (!/AllowNoPassword'\]\s*=\s*true/.test(pmaConfig)) throw new Error("phpmyadmi
 const mysqld = path.join(root, "mysql/bin/mysqld.exe");
 const phpExe = path.join(root, "php/8.3/php.exe");
 const phpVersion = execFileSync(phpExe, ["-n", "-r", "echo PHP_VERSION;"], { encoding: "utf8", windowsHide: true }).trim();
-if (!/^8\.3\.\d+$/.test(phpVersion) || Number(phpVersion.split(".")[2]) < 36) throw new Error(`Bundled PHP must be 8.3.36 or newer on the 8.3 branch; got ${phpVersion}`);
+const policy = JSON.parse(fs.readFileSync(path.join(root, "config/runtime-policy.json"), "utf8"));
+const phpResources = Object.entries(config.bundle.resources).filter(pair =>
+  pair.some(item => item.replaceAll("\\", "/").split("/").some(part => part.toLowerCase() === "php"))
+);
+if (phpResources.length !== 1 || config.bundle.resources["../php/8.3"] !== "php/8.3") {
+  throw new Error("Only PHP 8.3 may be bundled. PHP 8.2, 8.4 and 8.5 are optional downloads.");
+}
+const bundled = policy.phpBranches.filter(rule => rule.branch === policy.defaultPhpBranch);
+if (policy.schemaVersion !== 1 || policy.platform !== "windows-x64" || bundled.length !== 1 ||
+    policy.defaultPhpBranch !== "8.3" || !phpVersion.startsWith(policy.defaultPhpBranch + ".")) {
+  throw new Error("Unsupported runtime policy or mismatched PHP branch");
+}
+const [phpRule] = bundled;
 
 function parseRelease(version) {
   const m = /^(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$/.exec(version);
@@ -54,21 +69,48 @@ if (!fs.existsSync(receiptPath)) throw new Error("Bundled PHP 8.3 must include .
 const receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
 const packageRelease = receipt.release;
 const exeHash = createHash("sha256").update(fs.readFileSync(phpExe)).digest("hex");
-if (typeof packageRelease !== "string" || !releaseAtLeast(packageRelease, "8.3.36")) {
-  throw new Error(`Bundled PHP package release must be at least 8.3.36; got ${packageRelease}`);
+if (typeof packageRelease !== "string" || !releaseAtLeast(packageRelease, phpRule.securityMinimum)) {
+  throw new Error(`Bundled PHP package release must be at least ${phpRule.securityMinimum}; got ${packageRelease}`);
 }
 if (receipt.exeSha256 !== exeHash) throw new Error("Bundled PHP exeSha256 does not match php/8.3/php.exe");
-if (typeof receipt.archiveSha256 !== "string" || receipt.archiveSha256.length !== 64) {
+if (typeof receipt.archiveSha256 !== "string" || !/^[0-9a-f]{64}$/i.test(receipt.archiveSha256)) {
   throw new Error("Bundled PHP receipt must include archiveSha256");
+}
+if (packageRelease === phpRule.candidate &&
+    (packageRelease !== phpRule.candidate || receipt.archiveSha256.toLowerCase() !== phpRule.sha256)) {
+  throw new Error(`The reviewed candidate requires PHP ${phpRule.candidate} with its pinned archive digest. Found ${packageRelease}.`);
 }
 if (!runtimeMatchesRelease(phpVersion, packageRelease)) {
   throw new Error(`PHP_VERSION ${phpVersion} does not match package release ${packageRelease}`);
 }
 console.log(`Bundled PHP package release: ${packageRelease} (PHP_VERSION ${phpVersion})`);
-const mysqlVersion = execFileSync(mysqld, ["--version"], { encoding: "utf8" });
+const mysqlVersion = execFileSync(mysqld, ["--no-defaults", "--version"], { encoding: "utf8" });
 if (!/Ver 8\.4\./.test(mysqlVersion)) throw new Error(`Expected bundled MySQL 8.4.x, got: ${mysqlVersion.trim()}`);
-console.log(`Release inputs verified: ${pkg.version}`);
+if (process.argv.includes("--candidate")) {
+  const apache = execFileSync(path.join(root, "apache/bin/httpd.exe"), ["-v"], { encoding: "utf8" });
+  const pma = fs.readFileSync(path.join(root, "packaging/phpmyadmin-runtime/libraries/classes/Version.php"), "utf8");
+  const mysqlBuild = execFileSync("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-File", path.join(root, "scripts/verify-mysql-build.ps1"),
+    "-Tree", path.join(root, "mysql"), "-Version", policy.runtimeCandidates.mysql, "-ReportOnly",
+  ], { encoding: "utf8", windowsHide: true }).trim();
+  const actual = {
+    apache: /Apache\/(\S+)/.exec(apache)?.[1],
+    mysql: mysqlBuild,
+    phpMyAdmin: /\bconst VERSION\s*=\s*'([^']+)'/.exec(pma)?.[1],
+    PHP: packageRelease,
+  };
+  const expected = { ...policy.runtimeCandidates, PHP: phpRule.candidate };
+  const mismatches = Object.entries(actual)
+    .filter(([key, value]) => !value || value !== expected[key])
+    .map(([key, value]) => `${key} requires ${expected[key]}, found ${value ?? "unknown"}`);
+  if (mismatches.length) throw new Error("Runtime candidate mismatch. " + mismatches.join(". "));
+}
 
+const composer = fs.readFileSync(path.join(root, "tools/composer/composer.phar"));
+if (config.bundle.resources["../tools/composer"] !== "tools/composer" ||
+    createHash("sha256").update(composer).digest("hex") !== "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de" ||
+    !fs.statSync(path.join(root, "tools/composer/LICENSE")).isFile()) throw new Error("Composer 2.11.4 or license missing or invalid");
 const mkcert = fs.readFileSync(path.join(root, "tools/mkcert/mkcert.exe"));
 if (createHash("sha256").update(mkcert).digest("hex") !== "d2660b50a9ed59eada480750561c96abc2ed4c9a38c6a24d93e30e0977631398") throw new Error("mkcert v1.4.4 Windows x64 checksum mismatch");
 if (!fs.existsSync(path.join(root, "tools/mkcert/LICENSE"))) throw new Error("mkcert license missing");
+console.log(`Release inputs verified: ${pkg.version}`);

@@ -1,4 +1,3 @@
-import { useServiceStatus } from "@/context/service-status-context";
 /**
  * UpdaterContext
  *
@@ -30,7 +29,7 @@ import {
 import { APP_VERSION } from "@/lib/version";
 import { isTauri, safeInvoke } from "@/lib/tauri";
 import { useToast } from "@/hooks/use-toast";
-import { getUpdateChannel, syncAppSettingsToBackend } from "@/lib/app-settings";
+import { syncAppSettingsToBackend } from "@/lib/app-settings";
 import { TAURI_COMMANDS } from "@/lib/commands";
 import {
   computeDownloadProgress,
@@ -67,7 +66,7 @@ interface UpdateInfo {
 export interface UpdaterContextValue {
   /** True once an update is confirmed available from the server */
   updateAvailable: boolean;
-  /** Full update object from channel-aware check */
+  /** Full update object from stable release check */
   updateInfo: UpdateInfo | null;
   /** True while checkForUpdates() is running */
   checking: boolean;
@@ -116,7 +115,6 @@ const UpdaterContext = createContext<UpdaterContextValue | null>(null);
 // ---------------------------------------------------------------------------
 
 export function UpdaterProvider({ children }: { children: ReactNode }) {
-  const { runBulk } = useServiceStatus();
   const { t } = useTranslation();
   const { toast } = useToast();
 
@@ -164,7 +162,6 @@ export function UpdaterProvider({ children }: { children: ReactNode }) {
 
       try {
         await syncAppSettingsToBackend();
-        void getUpdateChannel();
 
         const meta = await safeInvoke<UpdateCheckMetadata | null>(
           TAURI_COMMANDS.system.checkAppUpdate,
@@ -279,11 +276,7 @@ export function UpdaterProvider({ children }: { children: ReactNode }) {
       await safeInvoke(TAURI_COMMANDS.backup.createFull, {
         timestamp: new Date().toISOString(),
       });
-      if (!(await runBulk("stop"))) {
-        throw new Error(
-          "Services could not be stopped. Try the update again after stopping them.",
-        );
-      }
+      // The native updater drains services while holding the operation lock.
 
       setDownloadPhase("downloading");
       lastProgressAtRef.current = Date.now();
@@ -335,7 +328,7 @@ export function UpdaterProvider({ children }: { children: ReactNode }) {
       setDownloadPhase(null);
       setDownloadRetryAttempt(0);
     }
-  }, [updateInfo, t, runBulk, runPluginDownload]);
+  }, [updateInfo, t, runPluginDownload]);
 
   const dismissUpdate = useCallback(() => {
     if (updateInfo?.version) {

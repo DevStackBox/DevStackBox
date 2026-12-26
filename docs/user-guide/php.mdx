@@ -5,7 +5,21 @@ description: "Download and switch PHP, manage extensions and understand global v
 
 # PHP runtimes and extensions
 
-Open **Services → PHP**. The Overview, Extensions, php.ini and Versions tabs cover different aspects of the runtime. PHP 8.3 is bundled in v0.1.19; supported additional branches are downloaded on demand. The app displays the actual patch release rather than treating a branch label as a complete version.
+Open **Services → PHP**. The Overview, Extensions, php.ini, Versions and Composer tabs cover different aspects of the runtime. New installations include PHP 8.3 as the default. Download PHP 8.2, 8.4 or 8.5 in **Versions** when a project needs it. PHP 8.2 reaches the end of upstream security support on 31 December 2026. Plan to migrate legacy projects before then. The app displays the actual patch release rather than treating a branch label as a complete version.
+
+## Composer
+
+In builds with a **Composer** tab, select **Check version** to verify the bundled package and default PHP. This does not change your system Composer installation.
+
+Open **Projects → Project details → PHP & tools** for a saved project with a composer.json file. The project folder may be outside www. Save changes to the folder or PHP selection first.
+
+- **Validate** checks the manifest. **Check platform** compares the lockfile with the selected PHP and extensions.
+- **Audit** asks before sharing package information with advisory providers. It requires a lockfile.
+- **Install dependencies** can download packages, write vendor files and create a lockfile. Review the project and back up changes before confirming. Cancelled or failed installs may leave partial files.
+
+In a DevStackBox terminal, use `php "%DSB_COMPOSER_PHAR%" --version` in Command Prompt or `php "$env:DSB_COMPOSER_PHAR" --version` in PowerShell. Commands you type yourself use the shell’s permissions and run outside the app’s managed checks.
+
+Managed commands disable plugins and scripts. Projects that depend on them may require additional setup. Review those steps with the project owner before running them in a terminal.
 
 ## Download or update a branch
 
@@ -24,6 +38,8 @@ Open a new Windows terminal and run `where.exe php`. The installer adds its `bin
 Try [two PHP versions side by side](../getting-started/multiple-php-versions-windows) to compare the CLI with two live sites.
 
 ## Change global PHP
+
+If Apache cannot start because a project uses a removed PHP branch, open **Services → PHP → Versions**. Review the projects marked **Blocks Apache**. When several projects are affected, you can move them together to PHP 8.3. Check each project's compatibility first. Disabled projects keep their settings until you change them separately.
 
 Choose **Set as default** for an installed, eligible branch and verify the **Default** badge. The short label such as 8.3 identifies the branch; the full label such as 8.3.36 identifies its patch. Reopen terminal sessions to pick up the global runtime.
 

@@ -118,16 +118,7 @@ fn run_mysql_import_blocking(
         if create_database {
             let escaped = db.replace('`', "``");
             let q = format!("CREATE DATABASE IF NOT EXISTS `{escaped}`;");
-            let out = mysql_command()?
-                .args(["-e", &q])
-                .output()
-                .map_err(|e| e.to_string())?;
-            if !out.status.success() {
-                return Err(format!(
-                    "Could not create database: {}",
-                    String::from_utf8_lossy(&out.stderr).trim()
-                ));
-            }
+            crate::utils::database_io::query(mysql_command()?, &q)?;
         }
     }
 

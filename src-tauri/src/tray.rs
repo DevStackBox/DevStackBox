@@ -6,9 +6,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{App, AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::commands::{apache, database_workspace, mysql, php, system};
+use crate::commands::{apache, mysql, php, system};
 use crate::types::ServiceInfo;
-use crate::utils::{app_settings::read_app_settings, paths::user_www_dir};
+use crate::utils::app_settings::read_app_settings;
 
 #[derive(serde::Serialize, Clone, PartialEq, Default)]
 pub struct ServiceStatusSnapshot {
@@ -98,6 +98,7 @@ impl Drop for ServiceActivity {
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct MenuState {
+    mcp: bool,
     shown: bool,
     hindi: bool,
     apache: Status,
@@ -131,8 +132,15 @@ struct Monitor {
 
 #[derive(Default)]
 struct TrayState {
+    projects_requested: std::sync::atomic::AtomicBool,
     model: Mutex<MenuState>,
     scan: tokio::sync::Mutex<Monitor>,
+}
+
+// Keep one request until the router has attached its listener, including during startup.
+#[tauri::command]
+pub fn take_projects_request(app: AppHandle) -> bool {
+    app.state::<TrayState>().projects_requested.swap(false, std::sync::atomic::Ordering::AcqRel)
 }
 
 fn render(app: &AppHandle, model: MenuState) -> tauri::Result<()> {
@@ -165,13 +173,15 @@ fn render(app: &AppHandle, model: MenuState) -> tauri::Result<()> {
         model.phpmyadmin_enabled(),
         None::<&str>,
     )?;
+    menu = menu.separator()
+        .text("projects", word(hi, "Open Projects", "प्रोजेक्ट खोलें"))
+        .item(&pma);
+    if model.mcp {
+        menu = menu.separator()
+            .text("open-mcp",word(hi,"Open Local MCP","स्थानीय MCP खोलें"))
+            .text("disconnect-mcp",word(hi,"Disconnect all MCP clients","सभी MCP कनेक्शन बंद करें"));
+    }
     let menu = menu
-        .separator()
-        .item(&pma)
-        .text(
-            "www",
-            word(hi, "Open default web folder", "डिफ़ॉल्ट वेब फ़ोल्डर खोलें"),
-        )
         .separator()
         .text("quit", word(hi, "Quit DevStackBox", "DevStackBox बंद करें"))
         .build()?;
@@ -203,6 +213,9 @@ fn change(app: &AppHandle, update: impl FnOnce(&mut MenuState) + Send + 'static)
             eprintln!("Tray menu: {error}");
         }
     });
+}
+pub(crate) fn sync_mcp(app:&AppHandle) {
+    change(app, |m| m.mcp = crate::mcp::has_sessions());
 }
 pub fn set_language(app: &AppHandle, language: &str) {
     let hindi = language == "hi";
@@ -273,6 +286,19 @@ async fn scan(app: &AppHandle, monitor: &mut Monitor) -> ServiceStatusSnapshot {
     }
     snapshot
 }
+#[cfg(windows)]
+pub(crate) fn mcp_snapshot(app: &AppHandle) -> Option<serde_json::Value> {
+    let state = app.try_state::<TrayState>()?;
+    let monitor = state.scan.try_lock().ok()?;
+    let last = monitor.last.as_ref()?;
+    let age = monitor.started?.elapsed().as_secs();
+    Some(serde_json::json!({
+        "revision": last.revision.to_string(), "age_seconds": age, "stale": age > 15,
+        "apache": last.apache.as_ref().map(|s| s.running),
+        "mysql": last.mysql.as_ref().map(|s| s.running)
+    }))
+}
+
 pub async fn refresh_tray_status(app: &AppHandle) -> ServiceStatusSnapshot {
     let request = Instant::now();
     let state = app.state::<TrayState>();
@@ -349,16 +375,12 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "stop-Apache" => return service_command(app, "Apache", false),
         "start-MySQL" => return service_command(app, "MySQL", true),
         "stop-MySQL" => return service_command(app, "MySQL", false),
-        "www" => {
-            let folder = user_www_dir();
-            std::fs::create_dir_all(&folder)
-                .map_err(|e| e.to_string())
-                .and_then(|_| {
-                    app.opener()
-                        .open_path(folder.to_string_lossy(), None::<&str>)
-                        .map_err(|e| e.to_string())
-                })
-        }
+        "open-mcp" => reveal(app).and_then(|_| app.emit("tray-open-mcp", ()).map_err(|e|e.to_string())),
+        "disconnect-mcp" => crate::mcp::mcp_revoke(None),
+        "projects" => reveal(app).and_then(|_| {
+            app.state::<TrayState>().projects_requested.store(true, std::sync::atomic::Ordering::Release);
+            app.emit("tray-open-projects", ()).map_err(|e| e.to_string())
+        }),
         "phpmyadmin" => {
             if !app
                 .state::<TrayState>()
@@ -383,18 +405,8 @@ fn handle_menu(app: &AppHandle, id: &str) {
             return;
         }
         "quit" => {
-            if database_workspace::has_active_database_operation() {
-                let hi = app.state::<TrayState>().model.lock().unwrap().hindi;
-                Err(word(
-                    hi,
-                    "A database operation is running. Wait for it to finish before quitting.",
-                    "डेटाबेस का काम चल रहा है। बंद करने से पहले उसके पूरा होने तक प्रतीक्षा करें।",
-                )
-                .into())
-            } else {
-                app.exit(0);
-                Ok(())
-            }
+            crate::commands::shutdown::request(&app);
+            Ok(())
         }
         _ => return,
     };

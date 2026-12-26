@@ -39,6 +39,8 @@ pub struct Operation {
     pub id: String,
     pub kind: String,
     pub status: String,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<&'static str>,
     pub started: u64,
     pub finished: Option<u64>,
     pub items: Vec<Item>,
@@ -123,7 +125,16 @@ pub fn database_operations() -> Result<Vec<Operation>, String> {
         .lock()
         .map_err(|_| "Operation history unavailable")?
         .iter()
-        .map(|j| j.operation.clone())
+        .map(|j| {
+            let mut op = j.operation.clone();
+            if op.finished.is_none()
+                && j.cancel.load(Ordering::Relaxed)
+                && matches!(op.status.as_str(), "queued" | "running")
+            {
+                op.phase = Some("cancelling");
+            }
+            op
+        })
         .collect())
 }
 #[tauri::command]
@@ -215,6 +226,8 @@ fn validate_input(source: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn start_database_operation(request: Request) -> Result<String, String> {
     validate_request(&request)?;
+    // Reserve before publishing the queued job, through the final history write.
+    let operation = super::mysql_import::MYSQL_DATA_LOCK.try_lock()?;
     let mut registry = jobs().lock().map_err(|_| "Operation history unavailable")?;
     if registry
         .iter()
@@ -244,6 +257,7 @@ pub fn start_database_operation(request: Request) -> Result<String, String> {
                 id: id.clone(),
                 kind: request.kind.clone(),
                 status: "queued".into(),
+                phase: None,
                 started: now(),
                 finished: None,
                 items,
@@ -257,13 +271,15 @@ pub fn start_database_operation(request: Request) -> Result<String, String> {
     save_history();
     let task_id = id.clone();
     std::thread::spawn(move || {
+        let _operation = operation;
         let result = execute(&task_id, &request, &cancel);
         update(&task_id, |op| {
+            op.phase = None;
             op.finished = Some(now());
-            op.status = if cancel.load(Ordering::Relaxed) {
-                "cancelled"
-            } else if result.is_ok() {
+            op.status = if result.is_ok() {
                 "completed"
+            } else if cancel.load(Ordering::Relaxed) {
+                "cancelled"
             } else {
                 "failed"
             }
@@ -286,9 +302,6 @@ pub fn start_database_operation(request: Request) -> Result<String, String> {
 }
 
 fn execute(id: &str, r: &Request, cancel: &Arc<AtomicBool>) -> Result<(), String> {
-    let _lock = super::mysql_import::MYSQL_DATA_LOCK
-        .try_lock()
-        .map_err(|_| "Another database operation is in progress")?;
     prepare_mysql_client()?;
     update(id, |op| op.status = "running".into());
     let temp = crate::utils::paths::user_tmp_dir().join(format!("database-{id}"));
@@ -317,7 +330,10 @@ fn execute(id: &str, r: &Request, cancel: &Arc<AtomicBool>) -> Result<(), String
         if cancel.load(Ordering::Relaxed) {
             return Err("Cancelled. Earlier database changes are not rolled back.".into());
         }
-        update(id, |op| op.items[index].status = "running".into());
+        update(id, |op| {
+            op.phase = None;
+            op.items[index].status = "running".into();
+        });
         save_history();
         let result = if r.kind == "import" {
             import_item(
@@ -363,6 +379,7 @@ fn execute(id: &str, r: &Request, cancel: &Arc<AtomicBool>) -> Result<(), String
     }
     if r.format == "zip" && r.kind != "import" {
         let path = destination.join(format!("devstackbox-{id}.zip"));
+        update(id, |op| op.phase = Some("packaging"));
         if let Err(error) = write_package(&path, &package_entries, cancel) {
             update(id, |op| {
                 for item in &mut op.items {
@@ -484,6 +501,7 @@ fn run_process(
                 .and_then(|r| r.map_err(|e| e.to_string()))
         })
         .unwrap_or(Ok(()));
+    update(id, |op| op.items[index].bytes = bytes.load(Ordering::Relaxed));
     let diagnostic = error_reader.join().unwrap_or_default();
     if cancel.load(Ordering::Relaxed) {
         return Err("Cancelled; imports may already have changed the database.".into());
@@ -572,6 +590,7 @@ fn export_item(
     let extension = if r.format == "gzip" { "sql.gz" } else { "sql" };
     let output = destination.join(format!("{db}-{id}.{extension}"));
     let staged = if r.format == "gzip" {
+        update(id, |op| op.phase = Some("compressing"));
         let compressed = temp.join(format!("{index}.sql.gz"));
         let mut encoder = flate2::write::GzEncoder::new(
             File::create(&compressed).map_err(|e| e.to_string())?,
@@ -592,6 +611,7 @@ fn export_item(
     } else {
         sql
     };
+    update(id, |op| op.phase = Some("finalizing"));
     let output = if r.format == "zip" {
         staged
     } else {
@@ -746,7 +766,7 @@ fn unpack_archive(path: &Path, temp: &Path, cancel: &AtomicBool) -> Result<ZipIm
     let mut total = 0_u64;
     for i in 0..zip.len() {
         let entry = zip.by_index(i).map_err(|e| e.to_string())?;
-        let name = entry.name();
+        let name = entry.name().map_err(|_| "Invalid ZIP entry name")?.into_owned();
         if name.contains(['/', '\\', ':'])
             || name == ".."
             || !names.insert(name.to_lowercase())
@@ -839,6 +859,9 @@ fn import_item(
     cancel: &Arc<AtomicBool>,
 ) -> Result<(), String> {
     let path = validate_input(source)?;
+    if source.to_lowercase().ends_with(".zip") || source.to_lowercase().ends_with(".gz") {
+        update(id, |op| op.phase = Some("unpacking"));
+    }
     if source.to_lowercase().ends_with(".zip") {
         let records = match unpack_archive(&path, temp, cancel)? {
             ZipImport::Sql(sql) => return import_sql(id, index, &sql, target, cancel),
@@ -887,6 +910,7 @@ fn import_sql(
     if cancel.load(Ordering::Relaxed) {
         return Err("Cancelled".into());
     }
+    update(id, |op| op.phase = None);
     let mut cmd = mysql_command()?;
     if let Some(db) = target {
         let db = validate_database_name(db)?;
@@ -1157,8 +1181,11 @@ pub async fn set_database_grants(
 }
 
 pub fn has_active_database_operation() -> bool {
-    super::mysql_import::MYSQL_DATA_LOCK.is_busy()
-        || jobs()
+    super::mysql_import::MYSQL_DATA_LOCK.is_busy() || has_pending_jobs()
+}
+
+pub(crate) fn has_pending_jobs() -> bool {
+    jobs()
             .lock()
             .map(|jobs| {
                 jobs.iter()
@@ -1364,14 +1391,29 @@ mod tests {
             .trim(),
             "1"
         );
-        assert_eq!(
-            run_mysql_query(
+        // Exercise the actual job-contained Windows client and its anonymous pipes.
+        // A valid empty result must be distinguishable from lost pipe output.
+        let empty = crate::utils::database_io::query(mysql_command().unwrap(),
+            "SELECT 1 WHERE FALSE;").unwrap();
+        assert!(empty.is_empty());
+        std::thread::scope(|scope| {
+            for worker in 0..4 {
+                scope.spawn(move || {
+                    for read in 0..64 {
+                        let rows = crate::utils::database_io::query(mysql_command().unwrap(),
+                            "SELECT COUNT(*) FROM information_schema.events WHERE event_schema='dw_test';").unwrap();
+                        assert_eq!(rows.trim(), "1", "Event count worker {worker}, read {read}");
+                    }
+                });
+            }
+        });
+        // A missing client result must never be treated as a zero count or success.
+        for attempt in 1..=5 {
+            let events = run_mysql_query(
                 "SELECT COUNT(*) FROM information_schema.events WHERE event_schema='dw_test';"
-            )
-            .unwrap()
-            .trim(),
-            "1"
-        );
+            ).unwrap();
+            assert_eq!(events.trim(), "1", "Restored event count on read {attempt}");
+        }
         let package = temp.join("round-trip.zip");
         write_package(&package, std::slice::from_ref(&record), &cancel).unwrap();
         let unpacked_dir = temp.join("unpacked");

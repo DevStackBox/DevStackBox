@@ -13,10 +13,12 @@ $locked = $null
 try {
     Start-Sleep -Milliseconds 500
     & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -InstallDir $installRoot
-    if ($LASTEXITCODE -ne 0) { throw 'Owned process shutdown failed' }
+    if ($LASTEXITCODE -eq 0) { throw 'Setup accepted a running process' }
     $owned.Refresh(); $unrelated.Refresh()
-    if (!$owned.HasExited -or $unrelated.HasExited) { throw 'Process ownership isolation failed' }
-    Write-Output 'PASS: stopped owned running process; sibling-prefix installation remained running.'
+    if ($owned.HasExited -or $unrelated.HasExited) { throw 'Process ownership isolation failed' }
+    Write-Output 'PASS: blocked setup without terminating either process.'
+    $owned.Kill()
+    $owned.WaitForExit()
     $lockedFile = Join-Path $installRoot 'locked.dll'
     [IO.File]::WriteAllText($lockedFile, 'preserve me')
     $locked = [IO.File]::Open($lockedFile, 'Open', 'ReadWrite', 'None')

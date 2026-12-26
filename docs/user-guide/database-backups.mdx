@@ -27,6 +27,8 @@ ZIP manifests and paths are validated, including duplicate names, unsupported en
 
 ### Activity, cancellation and partial results
 
+While a transfer runs, the status panel shows the current file or database, the number of completed items and the current step. Export byte counts measure SQL written before compression. Wait for the job to finish even when all items have been processed. A ZIP archive may still be saving.
+
 Native jobs continue when navigating between screens. Jobs run sequentially and stop after the first failure. Activity records completed, failed, cancelled and unstarted items separately. **Review unfinished imports** prepares a new review; it does not replay SQL automatically. The user must review the files and acknowledge the risk again.
 
 Exports report bytes written without inventing a completion percentage. Import progress shows operation state rather than claiming bytes read equal committed SQL. Cancellation terminates the active client and prevents pending work; earlier SQL may already be applied. There is no automatic rollback. App close/quit is blocked while an operation is active; an external crash can still interrupt it, and unfinished history is marked interrupted on restart.

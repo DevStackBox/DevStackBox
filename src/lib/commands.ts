@@ -15,6 +15,7 @@ export const TAURI_COMMANDS = {
     createDirectoryStructure: "create_directory_structure",
     getAutostart: "get_autostart",
     setAutostart: "set_autostart",
+    setQuitPolicy: "set_quit_policy",
     getAppSettings: "get_app_settings",
     setAppSettings: "set_app_settings",
     getSystemInfo: "get_system_info",
@@ -59,6 +60,8 @@ export const TAURI_COMMANDS = {
     switchVersion: "switch_php_version",
     downloadVersion: "download_php_version",
     listExtensions: "list_php_extensions",
+    repairPins: "repair_project_php_pins",
+    listUnsupportedPins: "list_unsupported_project_pins",
     toggleExtension: "toggle_php_extension",
   },
   config: {

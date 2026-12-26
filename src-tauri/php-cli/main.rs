@@ -49,7 +49,7 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
     // -n/-c and subsequent -d arguments retain PHP's configuration semantics.
     let content = fs::read_to_string(&ini)?;
     let mut command = Command::new(runtime.join("php.exe"));
-    command.env("PHPRC", &ini);
+    command.env("PHPRC", php_defaults::ini_argument(&ini));
     for name in ["sys_temp_dir", "upload_tmp_dir"] {
         if php_defaults::needs_default(&content, name) { command.arg("-d").arg(format!("{name}={}", slash(data.join("tmp")))); }
     }

@@ -131,6 +131,7 @@ export const ROUTES = {
     icon: Layers,
     parent: "/services/php",
   },
+  phpComposer: { path: "/services/php/composer", labelKey: "composer.title", defaultLabel: "Composer", icon: SquareTerminal, parent: "/services/php" },
   databases: {
     path: "/databases",
     labelKey: "navigation.databases",
@@ -208,6 +209,13 @@ export const ROUTES = {
     labelKey: "navigation.backup",
     defaultLabel: "Backup & Restore",
     icon: HardDriveDownload,
+    parent: "/settings",
+  },
+  settingsMcp: {
+    path: "/settings/mcp",
+    labelKey: "navigation.mcp",
+    defaultLabel: "Local MCP",
+    icon: Settings,
     parent: "/settings",
   },
   settingsXampp: {

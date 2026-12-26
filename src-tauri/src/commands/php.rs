@@ -14,22 +14,13 @@ use crate::types::{PHPVersionInfo, ServiceInfo};
 use crate::utils::paths::{get_installation_path, to_apache_path, user_config_dir, user_sessions_dir};
 use crate::utils::process::create_hidden_command;
 
-// Branches we surface in the UI. The bundled default is 8.3; the others are
-// downloadable on demand (Roadmap Phase 3.1).
-const PHP_BRANCHES: &[&str] = &["8.2", "8.3", "8.4", "8.5"];
-
-// The version that ships bundled with the installer.  When the installer
-// flattens PHP straight into php/ (php/php.exe instead of php/8.3/php.exe),
-// that flat copy is treated as this version.
-const BUNDLED_PHP_VERSION: &str = "8.3";
+include!(concat!(env!("OUT_DIR"), "/php_policy.rs"));
+const RELEASES: &str = "https://downloads.php.net/~windows/releases/";
 pub(crate) static PHP_RUNTIME_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 // Minimum upstream fixes for CVE-2026-109618 and CVE-2026-109619.
 fn security_minimum(branch: &str) -> Option<&'static str> {
-    match branch {
-        "8.2" => Some("8.2.35"), "8.3" => Some("8.3.36"),
-        "8.4" => Some("8.4.27"), "8.5" => Some("8.5.12"), _ => None,
-    }
+    php_policy(branch).map(|rule| rule.0)
 }
 
 // The Windows feed adds a numeric packaging revision, e.g. 8.4.27-1.
@@ -63,17 +54,103 @@ fn runtime_matches_release(runtime: &str, release: &str) -> bool {
 // Remember the verified archive revision; do not infer it from PHP_VERSION.
 // Bind the receipt to php.exe so a replaced runtime cannot inherit a stale label.
 fn installed_release(directory: &Path, runtime: &str) -> String {
+    verified_receipt(directory).filter(|release| runtime_matches_release(runtime, release))
+        .unwrap_or_else(|| runtime.to_string())
+}
+
+// MCP reads local metadata only. Do not start a PHP process on behalf of a client.
+fn verified_receipt(directory: &Path) -> Option<String> {
     let receipt = fs::read(directory.join(".devstackbox-release.json")).ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
     if let Some(receipt) = receipt {
         if let (Some(release), Some(hash)) = (receipt["release"].as_str(), receipt["exeSha256"].as_str()) {
-            if runtime_matches_release(runtime, release)
+            if release_tuple(release).is_some()
                 && fs::read(directory.join("php.exe")).ok().is_some_and(|bytes| format!("{:x}", Sha256::digest(bytes)) == hash) {
-                return release.to_string();
+                return Some(release.to_string());
             }
         }
     }
-    runtime.to_string()
+    None
+}
+
+// Upstream end-of-security date for a branch this build no longer offers.
+fn retired_through(branch: &str) -> Option<&'static str> {
+    php_retired(branch)
+}
+
+/// Current UTC civil date as (year, month, day).
+///
+/// Avoids a date dependency: converts the Unix day count with the standard
+/// civil-from-days algorithm.  Only used to decide whether a branch has passed
+/// its published end-of-support date, never to authorize anything.
+fn today_utc() -> (i64, u32, u32) {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    civil_from_days(seconds.div_euclid(86_400))
+}
+
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (year + i64::from(month <= 2), month, day)
+}
+
+fn parse_iso_date(iso: &str) -> Option<(i64, u32, u32)> {
+    let parts: Vec<_> = iso.split('-').collect();
+    match parts.as_slice() {
+        [year, month, day] => Some((year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)),
+        _ => None,
+    }
+}
+
+/// True once an offered branch is past its published security-support date.
+///
+/// The branch stays installable and assignable for legacy work; this only
+/// stops the app from presenting it as still patched.
+pub(crate) fn past_security_support(branch: &str) -> bool {
+    past_support_on(branch, today_utc())
+}
+
+fn past_support_on(branch: &str, today: (i64, u32, u32)) -> bool {
+    match php_support_through(branch).and_then(parse_iso_date) {
+        Some(through) => today > through,
+        None => false,
+    }
+}
+
+// "2026-12-31" -> "31 December 2026".  Falls back to the raw value.
+fn readable_date(iso: &str) -> String {
+    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"];
+    let parts: Vec<_> = iso.split('-').collect();
+    match parts.as_slice() {
+        [year, month, day] => match month.parse::<usize>() {
+            Ok(index @ 1..=12) => format!("{} {} {year}", day.trim_start_matches('0'), MONTHS[index - 1]),
+            _ => iso.to_string(),
+        },
+        _ => iso.to_string(),
+    }
+}
+
+// Names the actual requested branch instead of guessing one, and separates a
+// branch that was retired from one this build never knew about.
+fn unsupported_branch_message(branch: &str) -> String {
+    match retired_through(branch) {
+        Some(ended) => format!(
+            "PHP {branch} reached the end of upstream security support on {} and is no longer offered. Assign a supported branch in Services > PHP > Versions.",
+            readable_date(ended)
+        ),
+        None => format!("PHP {branch} is not a supported branch in this version of DevStackBox."),
+    }
 }
 
 fn meets_security_minimum(branch: &str, version: &str) -> bool {
@@ -123,7 +200,7 @@ fn php_branch_exe(version: &str) -> PathBuf {
 
 pub(crate) fn project_runtime(version: &str) -> Result<(PathBuf, PathBuf), String> {
     if !PHP_BRANCHES.contains(&version) {
-        return Err("Choose a supported installed PHP version.".into());
+        return Err(unsupported_branch_message(version));
     }
     let directory = php_branch_dir(version);
     if !directory.join("php.exe").is_file() || !directory.join("php-cgi.exe").is_file() {
@@ -132,7 +209,7 @@ pub(crate) fn project_runtime(version: &str) -> Result<(PathBuf, PathBuf), Strin
     if !read_runtime_version(&directory.join("php.exe")).is_some_and(|v| meets_security_minimum(version, &v)) {
         return Err(format!("PHP {version} needs a supported security update. Update it in PHP Versions before assigning it to a project."));
     }
-    Ok((directory, user_config_dir().join("php-runtimes").join(version).join("php.ini")))
+    Ok((directory, crate::utils::paths::user_data_path().join("config/php-runtimes").join(version).join("php.ini")))
 }
 
 pub(crate) fn prepare_project_runtime(version: &str) -> Result<(), String> {
@@ -176,10 +253,109 @@ pub(crate) fn validate_web_runtimes() -> Result<(), String> {
     }
     for site in super::vhosts::load_vhosts()?.into_iter().filter(|site| site.enabled) {
         if let Some(branch) = site.php_version.as_deref() {
-            project_runtime(branch).map_err(|e| format!("Project {}: {e}", site.domain))?;
+            project_runtime(branch).map_err(|e| {
+                // One outdated pin otherwise blocks Apache for every site, so
+                // name the site and route the user to the repair screen.
+                if PHP_BRANCHES.contains(&branch) {
+                    format!("Project {}: {e}", site.domain)
+                } else {
+                    format!("Project {}: {e} Open Services > PHP > Versions to repair affected projects.", site.domain)
+                }
+            })?;
         }
     }
     Ok(())
+}
+
+/// One locally installed or offerable PHP branch.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeInventoryEntry {
+    pub branch: String,
+    pub installed: bool,
+    /// Verified archive release, e.g. "8.3.38-1". None when absent or unverifiable.
+    pub installed_version: Option<String>,
+    /// Assignable to a project in this build.
+    pub eligible: bool,
+    /// Meets the embedded security minimum for its branch.
+    pub security_current: bool,
+    /// False once the branch is past its upstream end-of-support date.
+    pub security_supported: bool,
+    /// Resolves to the global default runtime.
+    pub active: bool,
+}
+
+/// Locally measured PHP inventory.
+///
+/// Deliberately offline: no release feed request, no INI preparation and no
+/// download, so a read-only caller cannot trigger network or file writes.
+pub(crate) fn local_runtime_inventory() -> Vec<RuntimeInventoryEntry> {
+    let active = std::fs::canonicalize(crate::utils::paths::active_php_dir()).ok();
+    PHP_BRANCHES
+        .iter()
+        .map(|branch| {
+            let directory = php_branch_dir(branch);
+            let exe = directory.join("php.exe");
+            let installed = exe.is_file();
+            let installed_version = installed.then(|| verified_receipt(&directory)).flatten();
+            let security_current = installed_version.as_deref()
+                .is_some_and(|v| meets_security_minimum(branch, v));
+            RuntimeInventoryEntry {
+                branch: (*branch).to_string(),
+                installed,
+                security_current,
+                eligible: security_current && directory.join("php-cgi.exe").is_file(),
+                security_supported: !past_security_support(branch),
+                active: installed && match (&active, std::fs::canonicalize(&directory).ok()) {
+                    (Some(a), Some(d)) => *a == d,
+                    _ => false,
+                },
+                installed_version,
+            }
+        })
+        .collect()
+}
+
+/// A project pinned to a branch this build no longer offers.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnsupportedProjectPin {
+    pub project_id: String,
+    pub domain: String,
+    pub enabled: bool,
+    pub branch: String,
+    /// Upstream end-of-security date when the branch is a known retired one.
+    pub retired_on: Option<String>,
+    /// True when this pin currently prevents Apache from starting.
+    pub blocks_apache: bool,
+    pub message: String,
+}
+
+pub(super) fn unsupported_pin(site: &super::vhosts::VhostEntry) -> bool {
+    site.php_version.as_deref().is_some_and(|branch| !PHP_BRANCHES.contains(&branch))
+}
+
+/// Lists projects whose PHP pin is no longer assignable.
+///
+/// Reads saved configuration only: no service, network or runtime preparation,
+/// so the repair screen works while Apache is refusing to start.
+#[tauri::command]
+pub async fn list_unsupported_project_pins() -> Result<Vec<UnsupportedProjectPin>, String> {
+    let mut pins = Vec::new();
+    for site in super::vhosts::load_vhosts()? {
+        let Some(branch) = site.php_version.clone() else { continue };
+        if !unsupported_pin(&site) { continue; }
+        pins.push(UnsupportedProjectPin {
+            project_id: site.id,
+            domain: site.domain,
+            enabled: site.enabled,
+            retired_on: retired_through(&branch).map(str::to_string),
+            blocks_apache: site.enabled,
+            message: unsupported_branch_message(&branch),
+            branch,
+        });
+    }
+    Ok(pins)
 }
 
 #[tauri::command]
@@ -472,7 +648,7 @@ pub async fn get_php_versions() -> Result<Vec<PHPVersionInfo>, String> {
             installed_version,
             latest_version,
             update_available,
-            end_of_life: security_minimum(version).is_none(),
+            end_of_life: past_security_support(version),
             release_error: if security_minimum(version).is_none() { None } else {
                 releases.as_ref().err().cloned().or_else(|| release.is_none().then(|| "No patched Windows build is currently listed. Refresh to retry.".to_string()))
             },
@@ -495,7 +671,7 @@ pub async fn switch_php_version(version: String) -> Result<bool, String> {
     let _guard = super::ssl::SITE_LOCK.lock().await;
     let _process_lock = super::ssl::lock_configuration()?;
     let _runtime_guard = PHP_RUNTIME_LOCK.try_lock().map_err(|_| "A PHP runtime operation is in progress.")?;
-    if !PHP_BRANCHES.contains(&version.as_str()) { return Err("Unsupported PHP version".into()); }
+    if !PHP_BRANCHES.contains(&version.as_str()) { return Err(unsupported_branch_message(&version)); }
     let exe = php_branch_exe(&version);
     if !exe.exists() {
         return Err(format!("PHP {} is not installed", version));
@@ -563,15 +739,15 @@ fn pick_zip_url(branch: &str, releases_json: &serde_json::Value) -> Option<(Stri
     let branch_obj = releases_json.get(branch)?;
     let full_version = branch_obj.get("version")?.as_str()?.to_string();
     if !meets_security_minimum(branch, &full_version) { return None; }
-    let ts = branch_obj
-        .get("ts-vs17-x64")
-        .or_else(|| branch_obj.get("ts-vs16-x64"))?;
+    let (_, toolset, candidate, pinned_digest) = php_policy(branch)?;
+    let ts = branch_obj.get(format!("ts-{toolset}-x64"))?;
     let zip = ts.get("zip")?;
     let path = zip.get("path")?.as_str()?;
-    if path.contains(['/', '\\']) || !path.ends_with(".zip") { return None; }
+    if path != format!("php-{full_version}-Win32-{toolset}-x64.zip") { return None; }
     let digest = zip.get("sha256")?.as_str()?.to_string();
     if digest.len() != 64 || !digest.chars().all(|c| c.is_ascii_hexdigit()) { return None; }
-    let url = format!("https://windows.php.net/downloads/releases/{}", path);
+    if full_version == candidate && !digest.eq_ignore_ascii_case(pinned_digest) { return None; }
+    let url = format!("{RELEASES}{path}");
     Some((full_version, url, digest))
 }
 
@@ -584,20 +760,26 @@ async fn resolve_php_zip_url(branch: &str) -> Result<(String, String, String), S
 async fn fetch_php_releases() -> Result<serde_json::Value, String> {
     let client = reqwest::Client::builder()
         .user_agent("DevStackBox")
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| format!("Failed to build HTTP client: {}", e))?;
     let resp = client
-        .get("https://windows.php.net/downloads/releases/releases.json")
+        .get(format!("{RELEASES}releases.json"))
         .send()
         .await
         .map_err(|e| format!("Failed to fetch releases.json: {}", e))?;
     if !resp.status().is_success() {
         return Err(format!("releases.json returned HTTP {}", resp.status()));
     }
-    let json: serde_json::Value = resp
-        .json()
-        .await
+    let mut bytes = Vec::new();
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        if bytes.len() + chunk.len() > 1024 * 1024 { return Err("PHP release feed exceeds 1 MiB".into()); }
+        bytes.extend_from_slice(&chunk);
+    }
+    let json: serde_json::Value = serde_json::from_slice(&bytes)
         .map_err(|e| format!("Failed to parse releases.json: {}", e))?;
     Ok(json)
 }
@@ -605,6 +787,8 @@ async fn fetch_php_releases() -> Result<serde_json::Value, String> {
 async fn download_to_memory(app: &AppHandle, version: &str, url: &str) -> Result<Vec<u8>, String> {
     let client = reqwest::Client::builder()
         .user_agent("DevStackBox")
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(180))
         .build()
         .map_err(|e| format!("Failed to build HTTP client: {}", e))?;
     let resp = client
@@ -706,8 +890,10 @@ pub async fn download_php_version(app: AppHandle, version: String) -> Result<boo
     let _guard = super::ssl::SITE_LOCK.try_lock().map_err(|_| "Another runtime or site operation is in progress. Try again when it finishes.")?;
     let _process_lock = super::ssl::lock_configuration()?;
     let _runtime_guard = PHP_RUNTIME_LOCK.try_lock().map_err(|_| "A PHP runtime operation is in progress.")?;
-    if !PHP_BRANCHES.contains(&version.as_str()) { return Err("Unsupported PHP version".into()); }
-    if security_minimum(&version).is_none() { return Err("PHP 8.1 is end-of-life. Choose PHP 8.2 or newer.".into()); }
+    if !PHP_BRANCHES.contains(&version.as_str()) { return Err(unsupported_branch_message(&version)); }
+    if security_minimum(&version).is_none() {
+        return Err(unsupported_branch_message(&version));
+    }
     let target_dir = php_branch_dir(&version);
     if target_dir == php_root() {
         return Err("This legacy flat PHP installation must be upgraded with the latest DevStackBox installer first.".into());
@@ -910,7 +1096,7 @@ pub async fn toggle_php() -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn open_php_terminal(version: String) -> Result<String, String> {
-    if !PHP_BRANCHES.contains(&version.as_str()) { return Err("Unsupported PHP version".into()); }
+    if !PHP_BRANCHES.contains(&version.as_str()) { return Err(unsupported_branch_message(&version)); }
     let base_path = get_installation_path();
     let php_exe = php_branch_exe(&version);
 
@@ -1166,12 +1352,31 @@ pub async fn toggle_php_extension(
 mod download_tests {
     use std::fs;
     use sha2::Digest;
-    use super::{parse_ext_line, pick_zip_url, meets_security_minimum, version_tuple};
+    use super::{parse_ext_line, pick_zip_url, meets_security_minimum, version_tuple,
+        civil_from_days, past_support_on, readable_date, retired_through,
+        unsupported_branch_message, PHP_BRANCHES};
+    #[test]
+    fn every_candidate_requires_its_exact_thread_safe_build_and_checksum() {
+        for &branch in super::PHP_BRANCHES {
+            let (_, toolset, candidate, digest) = super::php_policy(branch).unwrap();
+            let key = format!("ts-{toolset}-x64");
+            let file = format!("php-{candidate}-Win32-{toolset}-x64.zip");
+            let mut feed = serde_json::json!({branch: {"version": candidate, (key.clone()): {"zip": {"path": file,"sha256": digest}}}});
+            assert!(pick_zip_url(branch, &feed).is_some());
+            feed[branch][&key]["zip"]["sha256"] = "0".repeat(64).into();
+            assert!(pick_zip_url(branch, &feed).is_none());
+            feed[branch][&key]["zip"]["sha256"] = digest.into();
+            feed[branch][&key]["zip"]["path"] = "php-other.zip".into();
+            assert!(pick_zip_url(branch, &feed).is_none());
+        }
+    }
+
     #[test]
     fn windows_build_revisions_are_supported_without_accepting_prereleases() {
         for (branch, version) in [("8.2", "8.2.35-1"), ("8.3", "8.3.36-1"), ("8.4", "8.4.27-1"), ("8.5", "8.5.12-1")] {
             assert!(meets_security_minimum(branch, version));
-            let release = serde_json::json!({branch: {"version": version, "ts-vs17-x64": {"zip": {"path": "php-test.zip", "sha256": "a".repeat(64)}}}});
+            let toolset = super::php_policy(branch).unwrap().1;
+            let release = serde_json::json!({branch: {"version": version, (format!("ts-{toolset}-x64")): {"zip": {"path": format!("php-{version}-Win32-{toolset}-x64.zip"), "sha256": "a".repeat(64)}}}});
             assert_eq!(pick_zip_url(branch, &release).unwrap().0, version);
         }
         assert!(super::release_tuple("8.4.27-2") > super::release_tuple("8.4.27-1"));
@@ -1226,11 +1431,11 @@ mod download_tests {
     }
     #[test]
     fn release_requires_trusted_filename_and_checksum() {
-        let mut release = serde_json::json!({"8.4": {"version": "8.4.27", "ts-vs17-x64": {"zip": {"path": "php-test.zip", "sha256": "a".repeat(64)}}}});
+        let mut release = serde_json::json!({"8.4": {"version": "8.4.27", "ts-vs17-x64": {"zip": {"path": "php-8.4.27-Win32-vs17-x64.zip", "sha256": "a".repeat(64)}}}});
         assert!(pick_zip_url("8.4", &release).is_some());
         release["8.4"]["ts-vs17-x64"]["zip"]["path"] = "../other.zip".into();
         assert!(pick_zip_url("8.4", &release).is_none());
-        release["8.4"]["ts-vs17-x64"]["zip"]["path"] = "php-test.zip".into();
+        release["8.4"]["ts-vs17-x64"]["zip"]["path"] = "php-8.4.27-Win32-vs17-x64.zip".into();
         release["8.4"]["ts-vs17-x64"]["zip"]["sha256"] = "".into();
         assert!(pick_zip_url("8.4", &release).is_none());
     }
@@ -1256,4 +1461,63 @@ mod download_tests {
             None
         );
     }
+
+    #[test]
+    fn retired_branches_are_named_accurately() {
+        // Regression: the old guard reported 8.1 for every unknown branch.
+        let message = unsupported_branch_message("8.1");
+        assert!(message.contains("PHP 8.1"), "{message}");
+        assert!(message.contains("31 December 2025"), "{message}");
+
+        let unknown = unsupported_branch_message("8.9");
+        assert!(unknown.contains("PHP 8.9"), "{unknown}");
+        assert!(!unknown.contains("security support"), "{unknown}");
+    }
+
+    #[test]
+    fn retired_branches_are_not_assignable() {
+        assert!(retired_through("8.1").is_some());
+        assert!(!PHP_BRANCHES.contains(&"8.1"));
+        for branch in PHP_BRANCHES {
+            assert!(retired_through(branch).is_none(), "{branch} cannot be both");
+        }
+    }
+
+    #[test]
+    fn end_of_support_is_reported_by_date_not_by_removal() {
+        // 8.2 stays downloadable and assignable for legacy work; it is only
+        // reported as end-of-life once its published date has passed.  Dates
+        // are injected so this never changes behaviour on New Year.
+        assert!(PHP_BRANCHES.contains(&"8.2"));
+        assert!(meets_security_minimum("8.2", "8.2.37"));
+
+        assert!(!past_support_on("8.2", (2026, 12, 22)));
+        assert!(!past_support_on("8.2", (2026, 12, 31)), "inclusive through");
+        assert!(past_support_on("8.2", (2027, 1, 1)));
+
+        assert!(!past_support_on("8.3", (2027, 1, 1)));
+        assert!(past_support_on("8.3", (2028, 1, 1)));
+        assert!(!past_support_on("8.5", (2029, 12, 31)));
+
+        // An unknown branch has no date and must not be guessed as expired.
+        assert!(!past_support_on("8.9", (2030, 1, 1)));
+    }
+
+    #[test]
+    fn civil_dates_round_trip_known_days() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(19_723), (2024, 1, 1));
+        assert_eq!(civil_from_days(19_782), (2024, 2, 29));
+        assert_eq!(civil_from_days(20_819), (2027, 1, 1));
+        assert_eq!(civil_from_days(-1), (1969, 12, 31));
+    }
+
+    #[test]
+    fn readable_date_formats_or_passes_through() {
+        assert_eq!(readable_date("2026-12-31"), "31 December 2026");
+        assert_eq!(readable_date("2025-01-05"), "5 January 2025");
+        assert_eq!(readable_date("whenever"), "whenever");
+        assert_eq!(readable_date("2026-13-01"), "2026-13-01");
+    }
+
 }

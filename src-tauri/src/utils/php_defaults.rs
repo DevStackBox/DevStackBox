@@ -1,6 +1,27 @@
 //! Shared by the desktop app and the small console PHP launcher. No GUI dependencies.
 use std::path::Path;
 
+/// Some Windows PHP builds read PHPRC and -c through the legacy code page.
+/// Prefer the same existing file via its ASCII alias when Windows provides one.
+pub fn ini_argument(path: &Path) -> std::path::PathBuf {
+    #[cfg(windows)]
+    if !path.as_os_str().as_encoded_bytes().is_ascii() && path.is_absolute() {
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetShortPathNameW(input: *const u16, output: *mut u16, capacity: u32) -> u32;
+        }
+        let input: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+        let mut buf = vec![0u16; 32768];
+        // SAFETY: input is NUL terminated and capacity is in UTF-16 units.
+        let n = unsafe { GetShortPathNameW(input.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) } as usize;
+        if n > 0 && n < buf.len() && buf[..n].iter().all(|&unit| unit < 128) {
+            return std::ffi::OsString::from_wide(&buf[..n]).into();
+        }
+    }
+    path.to_owned()
+}
+
 pub const EXTENSIONS: &[&str] = &["mysqli", "pdo_mysql", "pdo_sqlite", "sqlite3", "mbstring", "openssl", "curl", "gd", "zip", "intl", "fileinfo", "exif", "sockets", "sodium"];
 
 fn directive(line: &str) -> Option<(&str, &str)> {

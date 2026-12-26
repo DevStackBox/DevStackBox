@@ -4,6 +4,8 @@ root=repo/'review-artifacts'/('backup-qualification-'+str(int(time.time())))
 install=root/'install'; profile=root/'profile'
 for p in [install,profile,profile/'config',profile/'mysql-data',install/'www'] : p.mkdir(parents=True,exist_ok=True)
 for p in [install,profile]: (p/'qualification.marker').write_text('Disposable qualification environment')
+# Cargo examples do not inherit the desktop executable's Common Controls manifest.
+shutil.copy2(repo/'scripts/backup-qualification.manifest',install/'backup_qualification.exe.manifest')
 shutil.copy2(repo/'src-tauri/target/release/examples/backup_qualification.exe',install/'backup_qualification.exe')
 shutil.copytree(repo/'mysql',install/'mysql',ignore=shutil.ignore_patterns('data'))
 exe=install/'backup_qualification.exe'; mysql=install/'mysql/bin/mysql.exe'; mysqld=install/'mysql/bin/mysqld.exe'
@@ -13,10 +15,17 @@ cnf=f'[mysqld]\nport={port}\nbasedir={str(install/"mysql").replace(chr(92),"/")}
 flags=subprocess.CREATE_NO_WINDOW
 with (root/'init.log').open('w') as log: subprocess.run([str(mysqld),'--no-defaults','--initialize-insecure',f'--basedir={install/"mysql"}',f'--datadir={profile/"mysql-data"}'],stdout=log,stderr=log,check=True,creationflags=flags)
 log=(root/'server.log').open('w');server=subprocess.Popen([str(mysqld),f'--defaults-file={profile/"config/my.cnf"}'],stdout=log,stderr=log,creationflags=flags)
+def fixture_server():
+    try:
+        return pathlib.Path(query('SELECT @@datadir').replace(chr(92)*2,chr(92))).resolve() == (profile/'mysql-data').resolve()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        return False
+
 def query(sql):
- r=subprocess.run([str(mysql),'--no-defaults','-h','127.0.0.1','--protocol=TCP','-P',str(port),'-u','root','-N','-B'],input=sql,text=True,capture_output=True,creationflags=flags,timeout=30)
+ r=subprocess.run([str(mysql),'--no-defaults','-h','127.0.0.1','--protocol=TCP','-P',str(port),'-u','root','-N','-B','--unbuffered','--skip-reconnect'],input=sql.rstrip().rstrip(';')+";\nSELECT 'dsb_fixture_done';\n" ,text=True,capture_output=True,creationflags=flags,timeout=30)
  if r.returncode: raise RuntimeError(r.stderr)
- return r.stdout.strip()
+ if not r.stdout.endswith("dsb_fixture_done\n"): raise RuntimeError("Incomplete MySQL fixture response")
+ return r.stdout.removesuffix("dsb_fixture_done\n").strip()
 results=[]
 
 def destination_snapshot():
@@ -41,11 +50,17 @@ def run(mode,phase='',action='',archive=''):
  return result
 try:
  for i in range(120):
-  try: query('SELECT 1');break
+  try:
+   assert query('SELECT 1')=='1' and server.poll() is None
+   break
   except Exception: time.sleep(.25)
+ else: raise RuntimeError('Disposable MySQL server did not start')
+ if not fixture_server(): raise RuntimeError('Unexpected MySQL data directory')
  query('CREATE DATABASE qual; CREATE TABLE qual.sentinel(id INT PRIMARY KEY, value VARCHAR(50)); INSERT INTO qual.sentinel VALUES(1,"baseline");')
  (install/'www/sentinel.txt').write_text('baseline')
- result=run('backup');baseline=result['Ok']
+ result=run('backup')
+ if not result or 'Ok' not in result: raise RuntimeError(f"Backup harness failed: {results[-1]}")
+ baseline=result['Ok']
  query('UPDATE qual.sentinel SET value="original";');(install/'www/sentinel.txt').write_text('original')
  result=run('restore',archive=baseline)
  assert result and 'Ok' in result
@@ -95,7 +110,8 @@ try:
     assert (install/'www/sentinel.txt').read_bytes()==file_before
  (root/'completed.txt').write_text('Roundtrip and phase-boundary matrix completed; see results, not an installed-GUI or mid-statement test.')
 finally:
- try: subprocess.run([str(install/'mysql/bin/mysqladmin.exe'),'--no-defaults','-h','127.0.0.1','--protocol=TCP','-P',str(port),'-u','root','shutdown'],creationflags=flags,timeout=20,capture_output=True)
+ try:
+  if server.poll() is None and fixture_server(): subprocess.run([str(install/'mysql/bin/mysqladmin.exe'),'--no-defaults','-h','127.0.0.1','--protocol=TCP','-P',str(port),'-u','root','shutdown'],creationflags=flags,timeout=20,capture_output=True)
  finally:
   try:server.wait(timeout=15)
   except subprocess.TimeoutExpired:server.kill();server.wait()

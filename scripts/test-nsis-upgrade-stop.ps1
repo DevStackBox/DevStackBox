@@ -5,6 +5,8 @@ $root = Join-Path $repo ('review-artifacts/nsis-stop-' + [guid]::NewGuid().ToStr
 $fixture = Join-Path $root 'installed app'
 New-Item -ItemType Directory -Path $fixture | Out-Null
 $hooks = Get-Content (Join-Path $repo 'src-tauri/nsis/hooks.nsh') -Raw
+$guard = [regex]::Match($hooks, '(?s)!macro RequireIdleInstallation\r?\n.*?!macroend').Value
+if (!$guard) { throw 'Missing setup guard' }
 $function = [regex]::Match($hooks, '(?s)Function DsbStopServicesBeforeUpgrade\r?\n.*?FunctionEnd').Value
 if (!$function) { throw 'Cannot locate actual installer stop function' }
 $template = @'
@@ -18,12 +20,18 @@ InstallDir "@FIXTURE@"
 @FUNCTION@
 Section
   Call DsbStopServicesBeforeUpgrade
+  WriteUninstaller "$INSTDIR\uninstall.exe"
   FileOpen $0 "$INSTDIR\payload-copied.txt" w
   FileWrite $0 "Guard passed"
   FileClose $0
 SectionEnd
+Section Uninstall
+  !insertmacro RequireIdleInstallation
+  FileOpen $0 "$INSTDIR\safe-to-remove.txt" w
+  FileClose $0
+SectionEnd
 '@
-$template = $template.Replace('@HELPER@', (Join-Path $repo 'src-tauri/nsis/stop-upgrade-services.ps1')).Replace('@OUTPUT@', (Join-Path $root 'guard.exe')).Replace('@FIXTURE@', $fixture).Replace('@FUNCTION@', $function)
+$template = $template.Replace('@HELPER@', (Join-Path $repo 'src-tauri/nsis/stop-upgrade-services.ps1')).Replace('@OUTPUT@', (Join-Path $root 'guard.exe')).Replace('@FIXTURE@', $fixture).Replace('@FUNCTION@', $guard + [Environment]::NewLine + $function)
 $source = Join-Path $root 'guard.nsi'
 Set-Content -LiteralPath $source -Value $template -Encoding utf8
 & $compiler /V2 $source
@@ -39,10 +47,21 @@ $process = Start-Process -FilePath (Join-Path $root 'guard.exe') -WindowStyle Hi
 if ($process.ExitCode -ne 0 -or !(Test-Path (Join-Path $fixture 'payload-copied.txt'))) { throw 'NSIS retry failed after releasing file lock' }
 Write-Output 'PASS: actual compiled NSIS stop function aborts before payload writes on a locked DLL; retry succeeds after unlock.'
 
+$uninstall = Join-Path $fixture 'uninstall.exe'
+$uninstallMarker = Join-Path $fixture 'safe-to-remove.txt'
+$lock = [IO.File]::Open($lockedPath, 'Open', 'ReadWrite', 'None')
+try {
+    $process = Start-Process -FilePath $uninstall -ArgumentList "/S _?=$fixture" -WindowStyle Hidden -Wait -PassThru
+    if ($process.ExitCode -eq 0 -or (Test-Path $uninstallMarker)) { throw 'Uninstall bypassed locked DLL' }
+} finally { $lock.Dispose() }
+$process = Start-Process -FilePath $uninstall -ArgumentList "/S _?=$fixture" -WindowStyle Hidden -Wait -PassThru
+if ($process.ExitCode -ne 0 -or !(Test-Path $uninstallMarker)) { throw 'Uninstall retry failed' }
+Write-Output 'PASS: compiled uninstall guard refused locked files and accepted retry.'
+
 $preserveMacro = [regex]::Match($hooks, '(?s)!macro ProtectWwwBeforeInstall\r?\n.*?!macroend').Value
 $preserveExe = Join-Path $root 'preserve.exe'
 $preserveTemplate = $template.Replace((Join-Path $root 'guard.exe'), $preserveExe).Replace('Call DsbStopServicesBeforeUpgrade', '!insertmacro ProtectWwwBeforeInstall')
-$preserveTemplate = $preserveTemplate.Insert($preserveTemplate.IndexOf("Section`n"), $preserveMacro + "`n")
+$preserveTemplate = $preserveTemplate.Insert($preserveTemplate.IndexOf('Section'), $preserveMacro + "`n")
 $preserveSource = Join-Path $root 'preserve.nsi'
 Set-Content -LiteralPath $preserveSource -Value $preserveTemplate -Encoding utf8
 & $compiler /V2 $preserveSource

@@ -1,9 +1,13 @@
-param([ValidateSet('8.2','8.3','8.4','8.5')][string]$Branch = '8.3')
+param([ValidateSet('8.2','8.3','8.4','8.5')][string]$Branch = '8.3', [switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $phpRoot = Join-Path $root 'php'
 $target = [IO.Path]::GetFullPath((Join-Path $phpRoot $Branch))
-$minimum = @{ '8.2'='8.2.35'; '8.3'='8.3.36'; '8.4'='8.4.27'; '8.5'='8.5.12' }
+$policy = Get-Content -Raw -LiteralPath (Join-Path $root 'config/runtime-policy.json') | ConvertFrom-Json
+$rule = @($policy.phpBranches | Where-Object { $_.branch -eq $Branch })
+if ($policy.schemaVersion -ne 1 -or $policy.platform -ne 'windows-x64' -or $rule.Count -ne 1) { throw 'Invalid runtime policy.' }
+$rule = $rule[0]
+$releaseBaseUrl = 'https://downloads.php.net/~windows/releases/'
 
 function Get-ReleaseBase([string]$release) {
     if ($release -match '^(\d+\.\d+\.\d+)(?:-(\d+))?$') { return $Matches[1] }
@@ -21,20 +25,23 @@ function Test-RuntimeMatchesRelease([string]$runtime, [string]$release) {
 function Test-MeetsMinimum([string]$branch, [string]$release) {
     $base = Get-ReleaseBase $release
     if (-not $base) { return $false }
-    return [version]$base -ge [version]$minimum[$branch]
+    return [version]$base -ge [version]$rule.securityMinimum
 }
 
-$releases = Invoke-RestMethod 'https://windows.php.net/downloads/releases/releases.json'
+$releases = Invoke-RestMethod ($releaseBaseUrl + 'releases.json') -MaximumRedirection 0 -TimeoutSec 20
 $release = $releases.$Branch
 $version = [string]$release.version
 $branchPattern = '^' + [regex]::Escape($Branch) + '\.\d+(?:-\d+)?$'
 if ($version -notmatch $branchPattern -or -not (Test-MeetsMinimum $Branch $version)) {
     throw 'The release feed does not contain a patched version.'
 }
-$build = $release.'ts-vs17-x64'
-if (-not $build) { $build = $release.'ts-vs16-x64' }
-$zip = $build.zip
-if ($zip.path -notmatch '^php-[\w.\-]+\.zip$' -or $zip.sha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid release metadata.' }
+$toolset = $rule.toolset
+$zip = $release."ts-$toolset-x64".zip
+if ($zip.path -cne "php-$version-Win32-$toolset-x64.zip" -or $version -cne $rule.candidate -or
+    $zip.sha256 -notmatch '^[a-fA-F0-9]{64}$' -or $zip.sha256 -ne $rule.sha256) {
+    throw 'The Windows release does not match the reviewed candidate. Verify the policy before replacing PHP.'
+}
+if ($CheckOnly) { Write-Output "Verified metadata for $($zip.path)"; return }
 $stage = Join-Path $phpRoot ('.refresh-' + [guid]::NewGuid())
 $backup = Join-Path $phpRoot ('.previous-' + $Branch + '-' + [guid]::NewGuid())
 $archive = Join-Path $env:TEMP ('devstackbox-php-' + [guid]::NewGuid() + '.zip')
@@ -53,7 +60,7 @@ Assert-OwnedPath $stage
 Assert-OwnedPath $backup
 Assert-Idle
 try {
-    Invoke-WebRequest ('https://windows.php.net/downloads/releases/' + $zip.path) -OutFile $archive -UseBasicParsing
+    Invoke-WebRequest ($releaseBaseUrl + $zip.path) -MaximumRedirection 0 -TimeoutSec 180 -OutFile $archive -UseBasicParsing
     $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
     if ($archiveHash -ne $zip.sha256) { throw 'PHP archive checksum mismatch.' }
     Expand-Archive -LiteralPath $archive -DestinationPath $stage

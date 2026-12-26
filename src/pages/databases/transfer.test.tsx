@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import en from "../../../locales/en.json";
 import { DatabaseTransferPage } from "./transfer";
 const mock = vi.hoisted(() => ({
+  jobs: [] as any[],
+  cancel: vi.fn(),
   invoke: vi.fn(),
   start: vi.fn(),
   refresh: vi.fn(),
@@ -28,14 +30,15 @@ vi.mock("@/context/service-status-context", () => ({
 vi.mock("@/context/database-operations-context", () => ({
   databaseInvoke: mock.invoke,
   useDatabaseOperations: () => ({
-    operations: [],
-    active: false,
+    operations: mock.jobs,
+    active: mock.jobs.some(job => ["queued", "running"].includes(job.status)),
     error: null,
     start: mock.start,
-    cancel: vi.fn(),
+    cancel: mock.cancel,
   }),
 }));
 afterEach(() => {
+  mock.jobs = [];
   vi.clearAllMocks();
   mock.state = "running";
 });
@@ -155,6 +158,56 @@ describe("database import risk review", () => {
     await act(async () => view.button("Import").click());
     expect(view.button("Start reviewed import").disabled).toBe(true);
     expect(view.host.textContent).toContain("MySQL is not running");
+    await view.dispose();
+  });
+});
+describe("transfer feedback", () => {
+  it.each([
+    ["import", null, "Importing SQL"],
+    ["import", "unpacking", "Extracting SQL"],
+    ["export", null, "Exporting SQL"],
+    ["export", "compressing", "Compressing SQL"],
+    ["backup", null, "Creating backup"],
+  ])("shows live %s progress for %s", async (kind, phase, label) => {
+    mock.jobs = [{ id: "one", kind, phase, status: "running", items: [
+      { status: "completed" },
+      { status: "running", source: "D:\\files\\site.sql", target: "my_site", bytes: 1024 },
+    ] }];
+    const view = await render();
+    const status = view.host.querySelector('[role="status"]')!;
+    expect(status.textContent).toContain(label);
+    expect(status.textContent).toContain("1 / 2");
+    expect(status.textContent).toContain("site.sql → my_site");
+    expect(status.textContent).not.toContain("%");
+    await act(async () => view.button("Cancel operation").click());
+    expect(mock.cancel).toHaveBeenCalledWith("one");
+    expect(status.textContent).toContain("Cancelling");
+    expect(view.button("Cancel operation").disabled).toBe(true);
+    await view.dispose();
+  });
+  it("offers the result when the job finishes on another transfer tab", async () => {
+    mock.jobs = [{ id: "one", kind: "export", status: "running", started: 123, items: [] }];
+    const view = await render();
+    mock.jobs = [{ ...mock.jobs[0], status: "completed" }];
+    await act(async () => view.button("Import").click());
+    expect(view.host.querySelector('[role="status"]')?.textContent).toContain("Completed");
+    await act(async () => view.button("View result").click());
+    expect(view.button("Activity").getAttribute("aria-pressed")).toBe("true");
+    await view.dispose();
+  });
+  it("keeps packaging visible until publication", async () => {
+    mock.jobs = [{ id: "one", kind: "export", phase: "packaging", status: "running", items: [{ status: "completed" }] }];
+    const view = await render();
+    expect(view.host.textContent).toContain("Creating ZIP archive");
+    await view.dispose();
+  });
+  it("reports a failed import once and warns about partial results", async () => {
+    mock.jobs = [{ id: "one", kind: "import", status: "failed", error: "Table exists", items: [{ status: "failed", error: "Table exists" }] }];
+    const view = await render();
+    await act(async () => view.button("Activity").click());
+    expect(view.host.textContent?.match(/Table exists/g)).toHaveLength(1);
+    expect(view.host.textContent).toContain("Check the database before retrying");
+    expect(view.button("Cancel operation")).toBeUndefined();
     await view.dispose();
   });
 });

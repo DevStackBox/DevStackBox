@@ -17,4 +17,6 @@ pub mod process;
 pub mod database_io;
 
 pub mod database_lock;
-pub mod mysql_process;
+#[path = "mysql_process.rs"]
+pub mod contained_process;
+pub use contained_process as mysql_process;

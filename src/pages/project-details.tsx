@@ -1,7 +1,11 @@
+import { ComposerTools } from "./services/php/composer";
 import { useWorkspaceQuery } from "@/hooks/use-workspace-query";
 import { workspaceCache } from "@/lib/workspace-cache";
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useTerminal } from "@/context/terminal-context";
+import { DEFAULT_SHELL } from "@/lib/shell-types";
+import { useTranslation } from "react-i18next";
 import { ArrowLeft, ExternalLink, FolderOpen, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +15,9 @@ import type { VhostEntry, ProjectDiagnostics } from "@/types/vhosts";
 type PhpVersion = { version: string; installed: boolean; is_active: boolean };
 
 export function ProjectDetailsPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { createTab, canCreateTab } = useTerminal();
   const { projectId } = useParams();
   const sitesQuery = useWorkspaceQuery('project:sites', async () => (await safeInvoke<VhostEntry[]>('list_vhosts')) ?? [], 30000);
   const site = sitesQuery.data?.find(item => item.id === projectId) ?? null;
@@ -89,7 +96,7 @@ export function ProjectDetailsPage() {
   const canOpen = site?.enabled && https && (!site.https || (https.verified && !healthQuery.stale));
   const blocked = busy || loading;
   return (
-    <div className="w-full min-w-0 space-y-6">
+    <div className="w-full min-w-0 space-y-6" data-unsaved={dirty}>
       <Link
         to="/projects"
         className="inline-flex items-center gap-2 text-sm underline underline-offset-4"
@@ -354,6 +361,22 @@ export function ProjectDetailsPage() {
           )}
           <section className="space-y-2 rounded-xl border bg-card p-5">
             <h2 className="font-semibold">PHP & tools</h2>
+            <Button
+              variant="outline"
+              disabled={blocked || dirty || !canCreateTab || !site.project_root}
+              onClick={() => {
+                createTab(DEFAULT_SHELL, { id: site.id, domain: site.domain });
+                navigate("/terminal");
+              }}
+            >
+              {t("navigation.projectTerminal", "Open project terminal")}
+            </Button>
+            <p className="text-sm text-muted-foreground">
+              {!site.project_root ? t("navigation.projectTerminalRoot")
+                : dirty ? t("navigation.projectTerminalDirty")
+                : !canCreateTab ? t("navigation.projectTerminalLimit")
+                : t("navigation.projectTerminalHint")}
+            </p>
             <p className="text-sm text-muted-foreground">
               Current setting:{" "}
               {site.php_version
@@ -362,6 +385,7 @@ export function ProjectDetailsPage() {
               . Select an installed PHP version for this project's HTTP and
               HTTPS requests. This is the saved setting, not a measurement of the PHP runtime serving a live request.
             </p>
+            <ComposerTools key={site.id} projectId={site.id} disabled={blocked || dirty || !site.project_root} />
             {site.php_version &&
               !phpVersions.some((v) => v.version === site.php_version) && (
                 <p role="alert" className="text-sm text-destructive">

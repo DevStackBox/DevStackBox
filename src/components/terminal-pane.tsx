@@ -26,6 +26,7 @@ import { useTheme } from "@/components/theme-provider";
 import "@xterm/xterm/css/xterm.css";
 
 interface TerminalPaneProps {
+  projectId?: string;
   sessionId: string;
   shellTypeId: string;
   isActive: boolean;
@@ -38,6 +39,7 @@ interface TerminalPaneProps {
 }
 
 export function TerminalPane({
+  projectId,
   sessionId,
   shellTypeId,
   isActive,
@@ -159,6 +161,7 @@ export function TerminalPane({
       await safeInvoke(TAURI_COMMANDS.terminal.spawn, {
         sessionId,
         shellTypeId,
+        projectId,
       });
 
       if (cancelled) {
@@ -188,7 +191,7 @@ export function TerminalPane({
       termRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId]);
+  }, [sessionId, shellTypeId, projectId]);
 
   // ── ResizeObserver - active-only fitting ─────────────────────────────────
   // Registered on every TerminalPane. Guards with isActive before calling

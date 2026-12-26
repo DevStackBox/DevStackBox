@@ -140,3 +140,6 @@ src-tauri/tauri.local-test.conf.json
 /docs/development/*-audit.md
 /docs/development/*-????-??-??.md
 /docs/development/release-v*.md
+
+# Runtime owner lock written by the running app.
+desktop.owner

@@ -88,6 +88,7 @@ export function UniversalTerminalPage() {
               <TerminalPane
                 key={tab.id}
                 sessionId={tab.id}
+                projectId={tab.projectId}
                 shellTypeId={tab.shellType.id}
                 isActive={visible && tab.id === activeTabId}
                 onMount={(clearFn) => {

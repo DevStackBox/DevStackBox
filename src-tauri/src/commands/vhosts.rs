@@ -120,20 +120,12 @@ pub fn render_site(site: &VhostEntry, tls: bool) -> Result<String, String> {
         crate::utils::config_ports::apache_listen_port()
     };
     let root = to_apache_path(Path::new(&site.doc_root));
-    let (runtime, ini) = if let Some(version) = site.php_version.as_deref() {
-        let (runtime, ini) = super::php::project_runtime(version)?;
-        if !ini.is_file() {
-            return Err(format!("PHP {version} project configuration is missing. Reapply its version in Project details."));
-        }
-        (runtime, ini)
-    } else {
-        (active_php_dir(), user_config_dir())
-    };
-    let php = to_apache_path(&runtime);
+    let runtime = crate::core::environment::ProjectPhp::resolve(site)?;
+    let php = to_apache_path(&runtime.directory);
     let phprc = if site.php_version.is_some() {
-        to_apache_path(&ini)
+        to_apache_path(&crate::utils::php_defaults::ini_argument(&runtime.ini))
     } else {
-        format!("{}/", to_apache_path(&ini))
+        format!("{}/", to_apache_path(&crate::utils::php_defaults::ini_argument(&user_config_dir())))
     };
     let config = to_apache_path(&user_config_dir());
     let mut conf=format!("\n<VirtualHost *:{port}>\nServerName {}\nDocumentRoot \"{root}\"\n<Directory \"{root}\">\nOptions -Indexes +FollowSymLinks\nAllowOverride All\nRequire local\nDirectoryIndex index.php index.html index.htm\n</Directory>\nScriptAlias /php/ \"{php}/\"\n<Directory \"{php}\">\nOptions +ExecCGI\nRequire local\n</Directory>\nAction php-script /php/php-cgi.exe\nAddHandler php-script .php\nAddType application/x-httpd-php .php\nSetEnv PHPRC \"{phprc}\"\n",site.domain);
@@ -632,6 +624,46 @@ pub async fn add_vhost(
     });
     commit_sites(&old, &entries).await
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewedPin {
+    project_id: String,
+    domain: String,
+    branch: String,
+    enabled: bool,
+}
+
+fn repaired_sites(old: &[VhostEntry], reviewed: &[ReviewedPin], version: Option<String>) -> Result<Vec<VhostEntry>, String> {
+    let stale = "Project PHP selections changed. Refresh and review the affected projects again.";
+    if reviewed.is_empty() || reviewed.len() > old.len() {
+        return Err(stale.into());
+    }
+    let mut entries = old.to_vec();
+    for pin in reviewed {
+        let site = entries.iter_mut().find(|site| site.id == pin.project_id
+            && site.domain == pin.domain && site.enabled == pin.enabled
+            && site.php_version.as_deref() == Some(pin.branch.as_str())
+            && super::php::unsupported_pin(site)).ok_or(stale)?;
+        site.php_version = version.clone();
+    }
+    if entries.iter().any(|site| site.enabled && super::php::unsupported_pin(site)) {
+        return Err(stale.into());
+    }
+    Ok(entries)
+}
+
+#[tauri::command]
+pub async fn repair_project_php_pins(reviewed: Vec<ReviewedPin>, version: Option<String>) -> Result<(), String> {
+    let _guard = ssl::SITE_LOCK.lock().await;
+    let _process_lock = ssl::lock_configuration()?;
+    let old = load_vhosts()?;
+    let entries = repaired_sites(&old, &reviewed, version.clone())?;
+    if let Some(branch) = version.as_deref() {
+        super::php::prepare_project_runtime(branch)?;
+    }
+    commit_sites(&old, &entries).await
+}
+
 #[tauri::command]
 pub async fn set_project_php_version(
     project_id: String,
@@ -679,6 +711,25 @@ pub async fn toggle_vhost(domain: String, enabled: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn repair_requires_all_blockers_and_preserves_available_branches() {
+        let site = |id: &str, branch: &str, enabled| VhostEntry {
+            id: id.into(), domain: format!("{id}.test"), php_version: Some(branch.into()),
+            enabled, doc_root: String::new(), project_root: String::new(), https: false, aliases: vec![],
+        };
+        let sites = [site("a", "8.1", true), site("b", "8.1", true),
+                     site("c", "8.2", true), site("d", "8.1", false)];
+        let mut pins = sites.iter().map(|s| ReviewedPin { project_id: s.id.clone(),
+            domain: s.domain.clone(), branch: s.php_version.clone().unwrap(), enabled: s.enabled }).collect::<Vec<_>>();
+        assert!(repaired_sites(&sites, &pins[..1], None).is_err());
+        assert!(repaired_sites(&sites, &pins[..3], None).is_err());
+        let fixed = repaired_sites(&sites, &pins[..2], Some("8.3".into())).unwrap();
+        assert_eq!(fixed.iter().map(|s| s.php_version.as_deref()).collect::<Vec<_>>(),
+                   [Some("8.3"), Some("8.3"), Some("8.2"), Some("8.1")]);
+        pins[0].domain = "changed.test".into();
+        assert!(repaired_sites(&sites, &pins[..2], None).is_err());
+    }
+
     #[test]
     fn validates_local_domains() {
         assert_eq!(validate_new_name(" Shop.TEST ").unwrap(), "shop.test");

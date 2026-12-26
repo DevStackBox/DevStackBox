@@ -23,6 +23,12 @@ pub fn get_project_root() -> Result<PathBuf, String> {
 
 // Resolves the install dir that contains apache/, php/, mysql/, phpmyadmin/.
 pub fn get_installation_path() -> PathBuf {
+    #[cfg(test)]
+    if let Some(base) = env::var_os("DEVSTACKBOX_TEST_INSTALL") {
+        let base = PathBuf::from(base);
+        assert!(base.is_absolute() && base.join("qualification.marker").is_file());
+        return base;
+    }
     // Release builds resolve only beside their own executable. Never inspect
     // the launch working directory or borrow another installation's binaries.
     #[cfg(debug_assertions)]
@@ -41,23 +47,23 @@ pub fn get_installation_path() -> PathBuf {
 // User Data Root (Roadmap Phase 1.8)
 // =====================================================================
 
-pub fn get_user_data_root() -> PathBuf {
+pub(crate) fn user_data_path() -> PathBuf {
     if let Ok(custom) = env::var("DEVSTACKBOX_DATA_DIR") {
-        let p = PathBuf::from(custom);
-        let _ = std::fs::create_dir_all(&p);
-        return p;
+        return PathBuf::from(custom);
     }
 
     #[cfg(windows)]
     {
         if let Ok(local_appdata) = env::var("LOCALAPPDATA") {
-            let p = PathBuf::from(local_appdata).join("devstackbox");
-            let _ = std::fs::create_dir_all(&p);
-            return p;
+            return PathBuf::from(local_appdata).join("devstackbox");
         }
     }
 
-    let p = get_installation_path().join("data");
+    get_installation_path().join("data")
+}
+
+pub fn get_user_data_root() -> PathBuf {
+    let p = user_data_path();
     let _ = std::fs::create_dir_all(&p);
     p
 }

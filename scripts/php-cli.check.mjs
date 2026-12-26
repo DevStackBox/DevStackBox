@@ -19,6 +19,13 @@ test('native PHP launcher: defaults, stdin/arguments, custom ini, exit codes and
     const data = JSON.parse(probe.stdout);
     assert.equal(data.writable, true); assert.equal(data.tmp.replaceAll('\\','/'), path.join(profile,'tmp').replaceAll('\\','/'));
     for (const ext of ['ctype','curl','dom','fileinfo','filter','hash','mbstring','openssl','pcre','PDO','session','tokenizer','xml','mysqli','pdo_mysql','pdo_sqlite','sqlite3','gd','zip','intl','exif','sodium']) assert.ok(data.modules.includes(ext), `Missing ${ext}`);
+    const unicode = path.join(root, 'profile परीक्षण');
+    mkdirSync(path.join(unicode, 'config'), {recursive: true});
+    writeFileSync(path.join(unicode, 'config/php.ini'), 'memory_limit=249M\n');
+    const unicodeProbe = spawnSync(path.join(root, 'bin/php.exe'), ['-r', 'echo ini_get("memory_limit");'], {
+      cwd: root, env: {...process.env, DEVSTACKBOX_DATA_DIR: unicode}, encoding: 'utf8', windowsHide: true
+    });
+    assert.equal(unicodeProbe.stdout, '249M', unicodeProbe.stderr);
     const viaStdin = run([], '<?php echo "stdin works";'); assert.equal(viaStdin.stdout, 'stdin works');
     assert.equal(run(['-r','exit(23);']).status, 23);
     assert.equal(run(['-r','echo $argv[1];','--','spaces & "quotes"']).stdout, 'spaces & "quotes"');

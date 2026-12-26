@@ -1,3 +1,9 @@
+import en from "../../locales/en.json";
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, fallback?: string) => key.split(".").reduce((value: any, part) => value?.[part], en) ?? fallback ?? key,
+  }),
+}));
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -5,6 +11,13 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { workspaceCache } from "@/lib/workspace-cache";
 beforeEach(() => workspaceCache.reset());
 import { ProjectDetailsPage } from "./project-details";
+import { TerminalProvider, useTerminal } from "@/context/terminal-context";
+
+function TerminalProbe() {
+  const { tabs, activeTabId } = useTerminal();
+  const active = tabs.find(tab => tab.id === activeTabId);
+  return <div>{active?.title} {active?.projectId}</div>;
+}
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/lib/tauri", () => ({
@@ -42,9 +55,12 @@ async function render() {
   await act(async () =>
     root.render(
       <MemoryRouter initialEntries={["/projects/project-stable"]}>
+        <TerminalProvider>
         <Routes>
+          <Route path="/terminal" element={<TerminalProbe />} />
           <Route path="/projects/:projectId" element={<ProjectDetailsPage />} />
         </Routes>
+        </TerminalProvider>
       </MemoryRouter>,
     ),
   );
@@ -59,6 +75,33 @@ async function render() {
 }
 
 describe("project details", () => {
+  it("validates Composer only on request using the saved project ID", async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === "list_vhosts") return [site];
+      if (command === "get_php_versions") return [];
+      if (command === "run_composer") return "Composer 2.11.4 · PHP 8.3 · validate";
+      return health;
+    });
+    const view = await render();
+    expect(mocks.invoke.mock.calls.some(([command]) => command === "run_composer")).toBe(false);
+    const button = Array.from(view.host.querySelectorAll("button")).find(b => b.textContent === "Validate")!;
+    await act(async () => button.click());
+    expect(mocks.invoke).toHaveBeenCalledWith("run_composer", { jobId: expect.stringMatching(/^[0-9a-f-]{36}$/), projectId: site.id, action: "validate" });
+    expect(view.host.textContent).toContain("PHP 8.3 · validate");
+    await view.dispose();
+  });
+  it("opens a terminal by saved project ID without passing a working directory", async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === "list_vhosts") return [site];
+      if (command === "get_php_versions") return [];
+      return health;
+    });
+    const view = await render();
+    const button = Array.from(view.host.querySelectorAll("button")).find(b => b.textContent === "Open project terminal")!;
+    await act(async () => button.click());
+    expect(view.host.textContent).toBe("shop.test project-stable");
+    await view.dispose();
+  });
   it("reuses metadata and health on a quick return without repeating native checks", async () => {
     mocks.invoke.mockImplementation(async (command: string) => {
       if (command === 'list_vhosts') return [site];

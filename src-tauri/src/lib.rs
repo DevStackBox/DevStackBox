@@ -5,6 +5,11 @@ use crate::commands::database_workspace::*;
 // All command implementations live in `commands/`; helpers in `utils/`.
 
 pub mod commands;
+mod core;
+#[cfg(windows)]
+pub mod mcp;
+#[cfg(windows)]
+pub use core::owner::{acquire_desktop_owner, desktop_launch};
 pub mod tray;
 pub mod types;
 pub mod utils;
@@ -32,7 +37,8 @@ use crate::commands::mysql_import::{
 };
 use crate::commands::php::{
     download_php_version, get_php_status, get_php_versions, list_php_extensions,
-    open_php_terminal, switch_php_version, toggle_php, toggle_php_extension,
+    list_unsupported_project_pins, open_php_terminal, switch_php_version, toggle_php,
+    toggle_php_extension,
 };
 use crate::commands::system::{
     check_binaries, create_directory_structure, debug_installation, debug_paths, export_diagnostics_bundle,
@@ -60,11 +66,21 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            mcp::mcp_state,
+            mcp::mcp_invite,
+            mcp::mcp_review,
+            mcp::actions::mcp_decide,
+            mcp::mcp_revoke,
+            crate::commands::composer::run_composer,
+            crate::commands::composer::cancel_composer,
             crate::commands::projects::choose_project_folder,
             crate::commands::projects::open_project_folder,
+            crate::commands::projects::open_default_web_folder,
+            crate::tray::take_projects_request,
             crate::commands::projects::create_project_folder,
             crate::commands::projects::suggest_document_root,
             crate::commands::projects::get_project_diagnostics,
+            crate::commands::vhosts::repair_project_php_pins,
             crate::commands::vhosts::set_project_php_version,
             crate::commands::projects::get_site_configuration_warnings,
             check_binaries,
@@ -83,6 +99,7 @@ pub fn run() {
             start_apache,
             stop_apache,
             get_php_versions,
+            list_unsupported_project_pins,
             switch_php_version,
             download_php_version,
             list_php_extensions,
@@ -142,6 +159,7 @@ pub fn run() {
             set_autostart,
             get_app_settings,
             set_app_settings,
+            crate::utils::app_settings::set_quit_policy,
             get_system_info,
             get_phpmyadmin_url,
             list_www_projects,
@@ -208,6 +226,8 @@ pub fn run() {
                 });
             }
             crate::tray::setup_tray(app)?;
+            #[cfg(windows)]
+            core::owner::listen_for_launches(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -215,18 +235,14 @@ pub fn run() {
                 crate::tray::sync_window(window.app_handle());
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if crate::commands::database_workspace::has_active_database_operation() {
-                    api.prevent_close();
-                    let _ = window.emit("database-close-blocked", ());
-                    return;
-                }
+                if window.label() != "main" { return; }
+                api.prevent_close();
                 let settings = read_app_settings();
                 if settings.minimize_to_tray {
                     let _ = window.emit("window-hidden-to-tray", ());
                     let _ = crate::tray::hide(window.app_handle());
-                    api.prevent_close();
                 } else {
-                    window.app_handle().exit(0);
+                    commands::shutdown::request(window.app_handle());
                 }
             }
         })
@@ -234,9 +250,9 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
-                if code != Some(tauri::RESTART_EXIT_CODE) && crate::commands::database_workspace::has_active_database_operation() {
+                if code != Some(tauri::RESTART_EXIT_CODE) && !commands::shutdown::approved() {
                     api.prevent_exit();
-                    let _ = app.emit("database-close-blocked", ());
+                    commands::shutdown::request(app);
                 }
             }
         });

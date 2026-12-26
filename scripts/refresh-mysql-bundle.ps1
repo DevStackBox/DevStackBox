@@ -1,36 +1,44 @@
-# Replaces ./mysql with MySQL 8.4 LTS Windows x64 ZIP (fresh bundle for the installer).
-# User data stays in %LOCALAPPDATA%\devstackbox\mysql-data - no in-place 8.0→8.4 migration in this script.
+# Prepare a clean Windows vendor tree without modifying installed data.
 param(
-  [string]$Version = "8.4.11",
-  [string]$ZipPath = "",
+  [string]$ZipPath,
   [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
-  [bool]$RemovePreviousBackup = $true
+  [string]$Version,
+  [switch]$CheckOnly
 )
 $ErrorActionPreference = "Stop"
-$mysqlDir = Join-Path $RepoRoot "mysql"
+$policy = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../config/runtime-policy.json') -Raw | ConvertFrom-Json
+if (!$Version) { $Version = $policy.runtimeCandidates.mysql }
+if ($Version -ne $policy.runtimeCandidates.mysql -or $Version -ne '8.4.13.1') { throw 'Unreviewed MySQL release' }
+$expected = 'b96b13299bd0e74deaf543ae77d7aea5dac57bfae24ae30902d8899912a43382'
+$RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+$target = Join-Path $RepoRoot 'mysql'
 $zipName = "mysql-$Version-winx64.zip"
-$url = "https://cdn.mysql.com/Downloads/MySQL-8.4/$zipName"
-$temp = Join-Path $env:TEMP "devstackbox-mysql-refresh"
-New-Item -ItemType Directory -Force -Path $temp | Out-Null
-$zipPath = if ($ZipPath) { $ZipPath } else { Join-Path $temp $zipName }
-if (-not (Test-Path -LiteralPath $zipPath)) {
-  Write-Host "Downloading $url ..."
-  curl.exe -fsSL -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" -o $zipPath $url
+$stage = Join-Path $RepoRoot ("review-artifacts/mysql-refresh-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $stage -Force | Out-Null
+$source = Join-Path $stage $zipName
+if ($ZipPath) {
+  Copy-Item -LiteralPath $ZipPath -Destination $source
+} else {
+  curl.exe -fsS --max-time 300 --max-filesize 1073741824 -o $source "https://cdn.mysql.com/Downloads/MySQL-8.4/$zipName"
+  if ($LASTEXITCODE) { throw 'MySQL download failed' }
 }
-if (-not (Test-Path -LiteralPath $zipPath)) { throw "MySQL zip not found: $zipPath" }
-Expand-Archive -Path $zipPath -DestinationPath $temp -Force
-$extracted = Get-ChildItem -Path $temp -Directory | Where-Object { $_.Name -like "mysql-*" } | Select-Object -First 1
-if (-not $extracted) { throw "Extracted folder not found" }
-$backupDir = $null
-if (Test-Path $mysqlDir) {
-  $backupName = "mysql-backup-" + (Get-Date -Format "yyyyMMdd-HHmmss")
-  Rename-Item -Path $mysqlDir -NewName $backupName
-  $backupDir = Join-Path $RepoRoot $backupName
+if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $expected) { throw 'MySQL checksum mismatch' }
+Expand-Archive -LiteralPath $source -DestinationPath $stage
+$tree = Join-Path $stage "mysql-$Version-winx64"
+foreach ($item in 'LICENSE','bin/mysqladmin.exe','bin/mysqldump.exe','bin/mysql.exe','bin/mysqld.exe') {
+  if (!(Test-Path -LiteralPath (Join-Path $tree $item) -PathType Leaf)) { throw "Missing $item" }
 }
-Copy-Item -Path $extracted.FullName -Destination $mysqlDir -Recurse
-& (Join-Path $mysqlDir "bin\mysqld.exe") --version
-if ($RemovePreviousBackup -and $backupDir -and (Test-Path -LiteralPath $backupDir)) {
-  Remove-Item -LiteralPath $backupDir -Recurse -Force
-  Write-Host "Removed previous backup: $(Split-Path -Leaf $backupDir)"
+$actual = & (Join-Path $PSScriptRoot 'verify-mysql-build.ps1') -Tree $tree -Version $Version
+Write-Output "Verified $actual in $tree"
+if ($CheckOnly) { return }
+$previous = Join-Path $stage 'previous'
+if (Test-Path -LiteralPath $target) {
+  if (((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Test-Path -LiteralPath (Join-Path $target 'data'))) { throw 'Refusing linked or populated MySQL data directory' }
+  Move-Item -LiteralPath $target -Destination $previous
 }
-Write-Host "MySQL bundle updated under $mysqlDir"
+try { Move-Item -LiteralPath $tree -Destination $target }
+catch {
+  if ((Test-Path -LiteralPath $previous) -and !(Test-Path -LiteralPath $target)) { Move-Item -LiteralPath $previous -Destination $target }
+  throw
+}
+Write-Output "MySQL staged. Refresh evidence and any prior tree retained under $stage"

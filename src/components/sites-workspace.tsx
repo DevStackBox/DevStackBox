@@ -170,7 +170,17 @@ export function SitesWorkspace({ advanced = false }: { advanced?: boolean }) {
             )}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {!advanced && (
+            <Button
+              variant="outline"
+              disabled={!isTauri()}
+              onClick={() => void safeInvoke("open_default_web_folder").catch(e => setError(String(e)))}
+            >
+              <FolderOpen className="mr-2 h-4 w-4" />
+              {text("Open default web folder", "डिफ़ॉल्ट वेब फ़ोल्डर खोलें")}
+            </Button>
+          )}
           <Button
             variant="outline"
             disabled={busy || refreshing}

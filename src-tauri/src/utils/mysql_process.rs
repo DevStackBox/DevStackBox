@@ -1,4 +1,4 @@
-//! Database clients only. Never use this launcher for the persistent MySQL server.
+//! Short-lived clients only. Never use this launcher for the persistent MySQL server.
 //! Windows 10+: assign a kill-on-close job atomically through CreateProcessW's
 //! JOB_LIST attribute. There is no unassigned runnable/suspended child interval.
 use std::{
@@ -33,6 +33,7 @@ pub struct Command {
     args: Vec<OsString>,
     env: Vec<(OsString, OsString)>,
     streams: [Stdio; 3],
+    isolated_cwd: Option<PathBuf>,
 }
 impl Command {
     pub fn new(program: impl AsRef<OsStr>) -> Self {
@@ -41,7 +42,14 @@ impl Command {
             args: Vec::new(),
             env: Vec::new(),
             streams: [Stdio::Null, Stdio::Null, Stdio::Null],
+            isolated_cwd: None,
         }
+    }
+    /// Managed tools get only explicitly supplied variables and a fixed working folder.
+    pub(crate) fn isolated(program: &std::path::Path, cwd: &std::path::Path) -> Self {
+        let mut command = Self::new(program);
+        command.isolated_cwd = Some(cwd.to_owned());
+        command
     }
     pub fn arg(&mut self, value: impl AsRef<OsStr>) -> &mut Self {
         self.args.push(value.as_ref().into());
@@ -278,7 +286,9 @@ mod platform {
         }
         line.push(0);
         let mut environment = std::collections::BTreeMap::new();
-        for (key, value) in std::env::vars_os().chain(command.env.iter().cloned()) {
+        let cwd = command.isolated_cwd.as_ref().map(|path| wide(path.as_os_str())).transpose()?;
+        let inherited = cwd.is_none().then(std::env::vars_os).into_iter().flatten();
+        for (key, value) in inherited.chain(command.env.iter().cloned()) {
             let key = key
                 .to_str()
                 .ok_or_else(|| io::Error::other("Invalid environment key"))?
@@ -363,7 +373,7 @@ mod platform {
                 1,
                 CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
                 env.as_ptr().cast(),
-                null(),
+                cwd.as_ref().map_or(null(), |path| path.as_ptr()),
                 &startup.StartupInfo,
                 &mut info,
             )
@@ -394,6 +404,16 @@ mod platform {
                 PathBuf::from(std::env::var_os("SystemRoot").unwrap())
                     .join("System32/WindowsPowerShell/v1.0/powershell.exe"),
             )
+        }
+        #[test]
+        fn isolated_command_excludes_parent_environment_and_uses_explicit_directory() {
+            let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+            let cwd = std::env::temp_dir();
+            let mut command = Command::isolated(&system.join("System32/WindowsPowerShell/v1.0/powershell.exe"), &cwd);
+            command.env("SystemRoot", system).args(["-NoProfile", "-Command", "if ($env:USERPROFILE) {exit 3}; (Get-Location).Path"]);
+            let output = command.output().unwrap();
+            assert!(output.status.success());
+            assert_eq!(std::fs::canonicalize(String::from_utf8_lossy(&output.stdout).trim()).unwrap(), cwd.canonicalize().unwrap());
         }
         #[test]
         fn creation_failure_never_runs_child() {

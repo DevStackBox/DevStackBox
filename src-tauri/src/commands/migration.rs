@@ -6,7 +6,13 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::utils::paths::{get_installation_path, user_www_dir};
+use crate::utils::paths::get_installation_path;
+
+#[cfg(windows)]
+#[path = "migration_windows.rs"]
+mod confined;
+#[cfg(windows)]
+use confined::copy_tree;
 
 const XAMPP_CANDIDATES: &[&str] = &["C:\\xampp", "C:\\XAMPP"];
 
@@ -77,6 +83,7 @@ mod detection_tests {
     }
 }
 
+#[cfg(not(windows))]
 fn copy_tree(src: &Path, dest: &Path) -> Result<u32, String> {
     reject_link(src)?;
     if !src.is_dir() {
@@ -110,12 +117,14 @@ pub fn import_from_xampp(xampp_root: String, copy_htdocs: bool) -> Result<XamppI
     if !copy_htdocs {
         return Err("Nothing to import".into());
     }
+    // Full backup and restore also operate on www. Serialize with their existing guard.
+    let _operation = super::mysql_import::MYSQL_DATA_LOCK.try_lock()?;
     let root = PathBuf::from(&xampp_root);
     if !root.is_dir() {
         return Err(format!("XAMPP path not found: {xampp_root}"));
     }
     let htdocs = root.join("htdocs");
-    let www = user_www_dir();
+    let www = get_installation_path().join("www");
     if get_installation_path().as_os_str().is_empty() {
         return Err("DevStackBox installation path is unknown".into());
     }
@@ -127,6 +136,7 @@ pub fn import_from_xampp(xampp_root: String, copy_htdocs: bool) -> Result<XamppI
     })
 }
 
+#[cfg(any(not(windows), test))]
 fn reject_link(path: &Path) -> Result<(), String> {
     let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     #[cfg(windows)]

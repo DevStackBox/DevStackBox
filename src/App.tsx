@@ -1,8 +1,10 @@
 import { WorkspaceLogViewer } from "@/pages/services/_shared/workspace-log-viewer";
+import { QuitProgress } from "./components/quit-progress";
 import { DatabaseOperationsProvider } from "./context/database-operations-context";
 import { DatabaseTransferPage } from "./pages/databases/transfer";
 import { DatabaseDetailsPage } from "./pages/databases/details";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
   HashRouter,
   Routes,
@@ -59,11 +61,13 @@ import { PhpLayout } from "./pages/services/php/layout";
 import { PhpOverviewPage } from "./pages/services/php";
 import { PhpExtensionsPage } from "./pages/services/php/extensions";
 import { PhpConfigPage } from "./pages/services/php/config";
+import { ComposerTools } from "./pages/services/php/composer";
 import { PhpVersionsPage } from "./pages/services/php/versions";
 import { DatabasesLayout } from "./pages/databases/layout";
 import { DatabasesPage as DatabasesIndexPage } from "./pages/databases";
 import { MySQLUsersPage as DatabasesUsersPage } from "./pages/databases/users";
 import { DatabasesBackupsPage } from "./pages/databases/backups";
+import { McpPage } from "./pages/settings/mcp";
 import { SettingsLayout } from "./pages/settings/layout";
 import { SettingsPage as SettingsIndexPage } from "./pages/settings";
 import { BackupPage as SettingsBackupPage } from "./pages/settings/backup";
@@ -78,6 +82,39 @@ function AppShell() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  const openProjects = useRef<() => void>(() => {});
+  openProjects.current = () => {
+    if (location.pathname === ROUTES.projects.path) return;
+    if (document.querySelector('[data-unsaved="true"], [role="dialog"], [role="alertdialog"]')) {
+      if (!window.confirm(t("navigation.leaveForProjects", "Leave this screen and open Projects? Unsaved changes may be lost."))) return;
+    }
+    navigate(ROUTES.projects.path);
+  };
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const consume = async () => {
+      if (!disposed && await safeInvoke<boolean>("take_projects_request") && !disposed) {
+        openProjects.current();
+      }
+    };
+    const unlisten = listen("tray-open-projects", consume);
+    void unlisten.then(consume).catch(console.error);
+    return () => {
+      disposed = true;
+      void unlisten.then(stop => stop()).catch(console.error);
+    };
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const unlisten = listen("tray-open-mcp", () => {
+      if (location.pathname === ROUTES.settingsMcp.path) return;
+      if (document.querySelector('[data-unsaved="true"], [role="dialog"], [role="alertdialog"]') &&
+          !window.confirm(t("localMcp.leave"))) return;
+      navigate(ROUTES.settingsMcp.path);
+    });
+    return () => { void unlisten.then(stop => stop()).catch(console.error); };
+  }, [location.pathname, navigate, t]);
   const [terminalVisited, setTerminalVisited] = useState(false);
   useEffect(() => { if (location.pathname === "/terminal") setTerminalVisited(true); }, [location.pathname]);
   const { toggleService } = useServiceStatus();
@@ -260,6 +297,7 @@ function AppShell() {
               <Route path="extensions" element={<PhpExtensionsPage />} />
               <Route path="config" element={<PhpConfigPage />} />
               <Route path="versions" element={<PhpVersionsPage />} />
+              <Route path="composer" element={<ComposerTools />} />
             </Route>
 
             <Route path="/databases" element={<DatabasesLayout />}>
@@ -310,6 +348,7 @@ function AppShell() {
             <Route path="/settings" element={<SettingsLayout />}>
               <Route index element={<SettingsIndexPage />} />
               <Route path="backup" element={<SettingsBackupPage />} />
+              <Route path="mcp" element={<McpPage />} />
               <Route path="xampp-import" element={<SettingsXamppImportPage />} />
             </Route>
 
@@ -368,6 +407,7 @@ function App() {
             <UpdaterProvider>
               <TerminalProvider>
                 <AppShell />
+                <QuitProgress />
               </TerminalProvider>
             </UpdaterProvider>
           </DatabaseOperationsProvider></DatabaseCacheProvider>

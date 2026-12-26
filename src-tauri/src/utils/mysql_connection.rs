@@ -4,7 +4,7 @@
 // Always pin to 127.0.0.1 / TCP and the user my.cnf defaults file.
 
 use std::path::PathBuf;
-use crate::utils::mysql_process::{Command, Stdio};
+use crate::utils::mysql_process::Command;
 
 use crate::utils::mysql_credentials::read_stored_root_password;
 use crate::utils::paths::{
@@ -121,19 +121,9 @@ fn normalize_mysql_path(path: &str) -> String {
 /// Mandatory check that the pinned client reached DevStackBox's datadir.
 pub fn verify_mysql_datadir() -> Result<(), String> {
     let mut command = mysql_command()?;
-    command.args(["--raw", "-N", "-B", "-e", "SELECT @@datadir"])
-        .stdout(Stdio::piped()).stderr(Stdio::piped());
-    let output = crate::utils::database_io::wait_bounded(command.spawn().map_err(|e| e.to_string())?, std::time::Duration::from_secs(30), 65536, None)?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "MySQL datadir check failed: {}",
-            stderr.trim()
-        ));
-    }
-
-    let actual = normalize_mysql_path(&String::from_utf8_lossy(&output.stdout));
+    command.arg("--raw");
+    let result = crate::utils::database_io::query(command, "SELECT @@datadir;")?;
+    let actual = normalize_mysql_path(&result);
     let expected = normalize_mysql_path(&user_mysql_data_dir().to_string_lossy());
 
     if actual != expected {
@@ -141,7 +131,7 @@ pub fn verify_mysql_datadir() -> Result<(), String> {
             "Connected to the wrong MySQL instance (datadir: {}). \
              Expected DevStackBox data at {}. Stop other MySQL installations \
              (XAMPP, Laragon, WAMP, Docker) or ensure DevStackBox MySQL is running.",
-            String::from_utf8_lossy(&output.stdout).trim(),
+            result.trim(),
             user_mysql_data_dir().display()
         ));
     }

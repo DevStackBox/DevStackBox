@@ -101,68 +101,6 @@
   !insertmacro SetLogRestore
 !macroend
 
-; Kill processes whose Win32_Process.ExecutablePath is under $INSTDIR only.
-; Implemented as Functions (not macros with labels) so callers can invoke repeatedly
-; without NSIS "label already declared" errors.
-!macro DsbForceKillImageUnderInstDir imageName
-  Push $0
-  SetDetailsPrint none
-  nsExec::Exec `powershell -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | Where-Object { $$_.Name -eq '${imageName}' -and $$_.ExecutablePath -and ($$_.ExecutablePath -like '$INSTDIR\*') } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; exit 0"`
-  Pop $0
-  !insertmacro SetLogRestore
-  Pop $0
-!macroend
-
-Function DsbForceStopInstDirProcesses
-  ; Path-scoped PID kill with retries (matches Rust stop_apache / stop_mysql cadence).
-  ; Main app binary is killed by the ForceStopInstDirProcesses macro wrapper
-  ; (MAINBINARYNAME is not defined yet when this function is compiled from hooks.nsh).
-  Push $R6
-  StrCpy $R6 0
-  force_stop_retry:
-    !insertmacro DsbForceKillImageUnderInstDir "httpd.exe"
-    !insertmacro DsbForceKillImageUnderInstDir "mysqld.exe"
-    !insertmacro DsbForceKillImageUnderInstDir "php-cgi.exe"
-    !insertmacro DsbForceKillImageUnderInstDir "php.exe"
-    IntOp $R6 $R6 + 1
-    IntCmp $R6 4 force_stop_done
-    Sleep 750
-    Goto force_stop_retry
-  force_stop_done:
-  Pop $R6
-FunctionEnd
-
-Function un.DsbForceStopInstDirProcesses
-  Push $R6
-  StrCpy $R6 0
-  un_force_stop_retry:
-    !insertmacro DsbForceKillImageUnderInstDir "httpd.exe"
-    !insertmacro DsbForceKillImageUnderInstDir "mysqld.exe"
-    !insertmacro DsbForceKillImageUnderInstDir "php-cgi.exe"
-    !insertmacro DsbForceKillImageUnderInstDir "php.exe"
-    IntOp $R6 $R6 + 1
-    IntCmp $R6 4 un_force_stop_done
-    Sleep 750
-    Goto un_force_stop_retry
-  un_force_stop_done:
-  Pop $R6
-FunctionEnd
-
-; Macro expands at call site so ${MAINBINARYNAME} is available.
-!macro ForceStopInstDirProcesses
-  Call DsbForceStopInstDirProcesses
-  !insertmacro DsbForceKillImageUnderInstDir "${MAINBINARYNAME}.exe"
-!macroend
-
-!macro un.ForceStopInstDirProcesses
-  Call un.DsbForceStopInstDirProcesses
-  !insertmacro DsbForceKillImageUnderInstDir "${MAINBINARYNAME}.exe"
-!macroend
-
-; ---------------------------------------------------------------------------
-; Path resolution
-; ---------------------------------------------------------------------------
-
 !macro ResolveHttpdPath outVar
   ${If} ${FileExists} "$INSTDIR\apache\bin\httpd.exe"
     StrCpy ${outVar} "$INSTDIR\apache\bin\httpd.exe"
@@ -179,14 +117,6 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-!macro ResolveMysqlAdminPath outVar
-  ${If} ${FileExists} "$INSTDIR\mysql\bin\mysqladmin.exe"
-    StrCpy ${outVar} "$INSTDIR\mysql\bin\mysqladmin.exe"
-  ${Else}
-    StrCpy ${outVar} "$INSTDIR\mysql\mysqladmin.exe"
-  ${EndIf}
-!macroend
-
 !macro ResolvePhpPath outVar
   ${If} ${FileExists} "$INSTDIR\php\current\php.exe"
     StrCpy ${outVar} "$INSTDIR\php\current\php.exe"
@@ -198,97 +128,21 @@ FunctionEnd
 !macroend
 
 ; ---------------------------------------------------------------------------
-; Process helpers (install / upgrade)
-; ---------------------------------------------------------------------------
-
-Function DsbProcessRunningUnderInstDir
-  ; Input: process base name without .exe (e.g. "httpd"). Returns 0=running under INSTDIR, 1=not.
-  ; Uses Win32_Process.ExecutablePath - Get-Process.Path can be empty and false-negative.
-  Exch $R0
-  Push $R1
-  Push $R2
-  StrCpy $R2 "$INSTDIR"
-  SetDetailsPrint none
-  nsExec::Exec `powershell -NoProfile -NonInteractive -Command "if (Get-CimInstance Win32_Process | Where-Object { $$_.Name -eq '$R0.exe' -and $$_.ExecutablePath -and ($$_.ExecutablePath -like '$R2\*') }) { exit 0 } else { exit 1 }"`
-  Pop $R1
-  !insertmacro SetLogRestore
-  StrCmp $R1 "0" running notrunning
-  running:
-    StrCpy $R0 0
-    Goto done
-  notrunning:
-    StrCpy $R0 1
-  done:
-  Pop $R2
-  Pop $R1
-  Exch $R0
-FunctionEnd
-
-Function DsbWaitProcessExitUnderInstDir
-  Exch $R0
-  Push $R1
-  Push $R2
-  StrCpy $R2 0
-  wait_loop:
-    Push $R0
-    Call DsbProcessRunningUnderInstDir
-    Pop $R1
-    StrCmp $R1 1 exited
-    IntOp $R2 $R2 + 1
-    IntCmp $R2 20 timed_out
-    Sleep 500
-    Goto wait_loop
-  exited:
-    StrCpy $R0 0
-    Goto wait_done
-  timed_out:
-    StrCpy $R0 1
-  wait_done:
-    Pop $R2
-    Pop $R1
-  Exch $R0
-FunctionEnd
-
-Function DsbStopNamedService
-  ; Always attempt graceful stop - process detection via Path can false-negative.
-  Push $R3
-  Push $R4
-  StrCpy $R4 $R0
-  DetailPrint "Stopping $R1..."
-
-  SetDetailsPrint none
-  nsExec::Exec '$R2'
-  Pop $R3
-  !insertmacro SetLogRestore
-
-  Push $R4
-  Call DsbWaitProcessExitUnderInstDir
-  Pop $R3
-  StrCmp $R3 0 stop_ok
-
-  DetailPrint "$R1 did not stop within the expected time."
-  DetailPrint "Attempting forced shutdown..."
-  ; Call function directly - hooks.nsh is included before MAINBINARYNAME is defined,
-  ; so the ForceStopInstDirProcesses macro (which expands MAINBINARYNAME) cannot be used here.
-  Call DsbForceStopInstDirProcesses
-  Sleep 1000
-  stop_ok:
-  DetailPrint "$R1 stopped."
-  Pop $R4
-  Pop $R3
-FunctionEnd
-
-Function DsbStopServicesBeforeUpgrade
+!macro RequireIdleInstallation
   InitPluginsDir
   File /oname=$PLUGINSDIR\stop-upgrade-services.ps1 "${DSB_UPGRADE_STOP_SCRIPT}"
   DetailPrint "Checking running services and file locks..."
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\stop-upgrade-services.ps1" -InstallDir "$INSTDIR"'
   Pop $R0
   ${If} $R0 != 0
-    DetailPrint "Upgrade aborted: services or locked files could not be cleared. No application files replaced."
+    MessageBox MB_OK|MB_ICONSTOP "Setup cannot verify that DevStackBox is idle. Finish database work, close PHP terminals, stop Apache and MySQL, then quit DevStackBox from the tray and retry. Check setup details for locked files." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}
+!macroend
+
+Function DsbStopServicesBeforeUpgrade
+  !insertmacro RequireIdleInstallation
 FunctionEnd
 
 !macro StopServicesBeforeUpgrade
@@ -333,160 +187,6 @@ FunctionEnd
 !macroend
 
 ; ---------------------------------------------------------------------------
-; Process helpers (uninstall)
-; ---------------------------------------------------------------------------
-
-Function un.DsbProcessRunningUnderInstDir
-  ; Input: process base name without .exe. Returns 0=running under INSTDIR, 1=not.
-  Exch $R0
-  Push $R1
-  Push $R2
-  StrCpy $R2 "$INSTDIR"
-  SetDetailsPrint none
-  nsExec::Exec `powershell -NoProfile -NonInteractive -Command "if (Get-CimInstance Win32_Process | Where-Object { $$_.Name -eq '$R0.exe' -and $$_.ExecutablePath -and ($$_.ExecutablePath -like '$R2\*') }) { exit 0 } else { exit 1 }"`
-  Pop $R1
-  !insertmacro SetLogRestore
-  StrCmp $R1 "0" running notrunning
-  running:
-    StrCpy $R0 0
-    Goto done
-  notrunning:
-    StrCpy $R0 1
-  done:
-  Pop $R2
-  Pop $R1
-  Exch $R0
-FunctionEnd
-
-Function un.DsbWaitProcessExitUnderInstDir
-  Exch $R0
-  Push $R1
-  Push $R2
-  StrCpy $R2 0
-  wait_loop:
-    Push $R0
-    Call un.DsbProcessRunningUnderInstDir
-    Pop $R1
-    StrCmp $R1 1 exited
-    IntOp $R2 $R2 + 1
-    IntCmp $R2 20 timed_out
-    Sleep 500
-    Goto wait_loop
-  exited:
-    StrCpy $R0 0
-    Goto wait_done
-  timed_out:
-    StrCpy $R0 1
-  wait_done:
-    Pop $R2
-    Pop $R1
-  Exch $R0
-FunctionEnd
-
-Function un.DsbLogServiceStatus
-  Exch $R0
-  Exch
-  Exch $R1
-  Push $R2
-  Push $R0
-  Call un.DsbProcessRunningUnderInstDir
-  Pop $R2
-  StrCmp $R2 0 0 +3
-    DetailPrint "  $R1  Running"
-    Goto done
-  DetailPrint "  $R1  Not running"
-  done:
-  Pop $R2
-  Pop $R1
-  Pop $R0
-FunctionEnd
-
-Function un.DsbStopNamedService
-  ; Input: R0=processName R1=displayName R2=gracefulCmdLine
-  Push $R3
-  DetailPrint "Stopping $R1..."
-  Push $R0
-  Call un.DsbProcessRunningUnderInstDir
-  Pop $R3
-  StrCmp $R3 1 stop_done
-
-  SetDetailsPrint none
-  nsExec::Exec '$R2'
-  Pop $R3
-  !insertmacro SetLogRestore
-
-  Push $R0
-  Call un.DsbWaitProcessExitUnderInstDir
-  Pop $R3
-  StrCmp $R3 0 stop_ok
-
-  DetailPrint "$R1 did not stop within the expected time."
-  DetailPrint "Attempting forced shutdown..."
-  Call un.DsbForceStopInstDirProcesses
-  Sleep 1000
-  Push $R0
-  Call un.DsbProcessRunningUnderInstDir
-  Pop $R3
-  StrCmp $R3 1 stop_fail
-  stop_ok:
-  DetailPrint "$R1 stopped."
-  StrCmp $R1 "Apache" 0 check_mysql_stopped
-  StrCpy $LogApacheStopped 1
-  Goto stop_done
-  check_mysql_stopped:
-  StrCmp $R1 "MySQL" 0 stop_done
-  StrCpy $LogMysqlStopped 1
-  Goto stop_done
-  stop_fail:
-  DetailPrint "Failed to stop $R1."
-  stop_done:
-  Pop $R3
-FunctionEnd
-
-!macro StopDevStackBoxServices
-  DetailPrint "Checking running services..."
-  DetailPrint ""
-  Push "httpd"
-  Push "Apache"
-  Call un.DsbLogServiceStatus
-  Push "mysqld"
-  Push "MySQL"
-  Call un.DsbLogServiceStatus
-  DetailPrint ""
-
-  ReadEnvStr $R7 "LOCALAPPDATA"
-  StrCpy $R7 "$R7\devstackbox\config"
-  !insertmacro ResolveHttpdPath $R8
-  !insertmacro ResolveMysqlAdminPath $R9
-
-  StrCpy $R0 "httpd"
-  StrCpy $R1 "Apache"
-  StrCpy $R2 '"$R8" -f "$R7\httpd.conf" -k stop'
-  Call un.DsbStopNamedService
-
-  StrCpy $R0 "mysqld"
-  StrCpy $R1 "MySQL"
-  StrCpy $R2 '"$INSTDIR\devstackbox.exe" --stop-services'
-  Call un.DsbStopNamedService
-
-  Push "httpd"
-  Call un.DsbProcessRunningUnderInstDir
-  Pop $R0
-  StrCmp $R0 1 apache_done
-  Push "mysqld"
-  Call un.DsbProcessRunningUnderInstDir
-  Pop $R0
-  StrCmp $R0 1 apache_done
-  Goto services_done
-  apache_done:
-  DetailPrint "Waiting for services to stop..."
-  services_done:
-!macroend
-
-; ---------------------------------------------------------------------------
-; Uninstall cleanup
-; ---------------------------------------------------------------------------
-
 !macro RenameWwwForKeep
   ${If} $KeepWwwCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
@@ -634,12 +334,6 @@ FunctionEnd
   DetailPrint "Summary"
   DetailPrint ""
   ${If} $UpdateMode <> 1
-    ${If} $LogApacheStopped = 1
-      DetailPrint "Apache stopped."
-    ${EndIf}
-    ${If} $LogMysqlStopped = 1
-      DetailPrint "MySQL stopped."
-    ${EndIf}
     DetailPrint "Application files removed."
     ${If} $KeepWwwCheckboxState = 1
       DetailPrint "Websites preserved."
@@ -740,10 +434,10 @@ FunctionEnd
   DetailPrint "Installation completed successfully."
 !macroend
 
-; Called from Section Install AFTER CheckIfAppIsRunning so DevStackBox is closed
-; before we stop Apache/MySQL and before file copy.
+; Require an idle installation before registry changes, preservation or file copy.
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $INSTDIR "C:\devstackbox"
+  !insertmacro StopServicesBeforeUpgrade
   ; Remove a stale per-user uninstall entry left by earlier builds when this
   ; product migrates to a machine-wide install. Match the exact install path
   ; so another per-user installation can never be removed accidentally.
@@ -760,7 +454,6 @@ FunctionEnd
   ${If} $UpdateMode = 1
     DetailPrint "Existing installation detected."
   ${EndIf}
-  !insertmacro StopServicesBeforeUpgrade
   ; Preserve the user's phpMyAdmin connection and directory configuration.
   ${If} ${FileExists} "$INSTDIR\phpmyadmin\config.inc.php.dsb-upgrade-backup"
     MessageBox MB_ICONSTOP "A previous phpMyAdmin configuration backup exists. Recover or move config.inc.php.dsb-upgrade-backup before retrying."

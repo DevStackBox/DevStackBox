@@ -13,6 +13,7 @@ evidence = root / ('containment-' + str(int(time.time())))
 evidence.mkdir()
 for name in ['backup_qualification.exe', 'mysql_containment.exe']:
     shutil.copy2(repo / 'src-tauri/target/release/examples' / name, install / name)
+    shutil.copy2(repo / 'scripts/backup-qualification.manifest', install / (name + '.manifest'))
 port = next(line.split('=')[1] for line in (profile / 'config/my.cnf').read_text().splitlines() if line.startswith('port='))
 flags = subprocess.CREATE_NO_WINDOW
 k32 = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -21,10 +22,17 @@ k32.OpenProcess.restype = wintypes.HANDLE
 k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 k32.CloseHandle.argtypes = [wintypes.HANDLE]
 
+def fixture_server():
+    try:
+        return pathlib.Path(query('SELECT @@datadir').replace(chr(92)*2,chr(92))).resolve() == (profile/'mysql-data').resolve()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        return False
+
 def query(sql):
-    result = subprocess.run([str(install/'mysql/bin/mysql.exe'), '--no-defaults', '-h', '127.0.0.1', '--protocol=TCP', '-P', port, '-u', 'root', '-N', '-B'], input=sql, text=True, capture_output=True, creationflags=flags, timeout=30)
+    result = subprocess.run([str(install/'mysql/bin/mysql.exe'), '--no-defaults', '-h', '127.0.0.1', '--protocol=TCP', '-P', port, '-u', 'root', '-N', '-B','--unbuffered','--skip-reconnect'], input=sql.rstrip().rstrip(';')+";\nSELECT 'dsb_fixture_done';\n", text=True, capture_output=True, creationflags=flags, timeout=30)
     if result.returncode: raise RuntimeError(result.stderr)
-    return result.stdout.strip()
+    if not result.stdout.endswith("dsb_fixture_done\n"): raise RuntimeError("Incomplete fixture response")
+    return result.stdout.removesuffix("dsb_fixture_done\n").strip()
 
 def active():
     return int(query("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID<>CONNECTION_ID() AND COMMAND<>'Sleep' AND USER<>'event_scheduler'"))
@@ -55,6 +63,7 @@ try:
     for _ in range(100):
         try: query('SELECT 1'); break
         except RuntimeError: time.sleep(.2)
+    if server.poll() is not None or not fixture_server(): raise RuntimeError('Unexpected MySQL data directory')
     query("UPDATE qual.sentinel SET value='original'")
     (install/'www/sentinel.txt').write_text('original')
     baseline = native('backup')['Ok']
@@ -111,8 +120,10 @@ try:
     env = os.environ.copy(); env.update(DEVSTACKBOX_DATA_DIR=str(profile), QUAL_MODE='restore', QUAL_ARCHIVE=str(archive), QUAL_PHASE='', QUAL_ACTION='')
     with (evidence/'full-restore.log').open('w') as log:
         parent = subprocess.Popen([str(install/'backup_qualification.exe')], env=env, stdout=log, stderr=log, creationflags=flags)
+        # Wait for preflight to finish without making the server appear busy.
         for _ in range(300):
-            if query('SELECT value FROM qual.sentinel') == 'partial': break
+            if set((profile/'backups/full').glob('*.recovery.json')) - before:
+                if query('SELECT value FROM qual.sentinel') == 'partial': break
             assert parent.poll() is None
             time.sleep(.1)
         assert query('SELECT value FROM qual.sentinel') == 'partial'
@@ -138,7 +149,7 @@ try:
     assert record.exists(), 'Original interrupted record must remain discoverable'
     save(dict(case='full_restore_recovery',parent=parent.pid,child=client_pid,child_dead=True,server_active_after_exit=still_active,overlap_restore=overlap,settled=True,recovery_restored_original=True,retained_record=str(record)))
 finally:
-    subprocess.run([str(install/'mysql/bin/mysqladmin.exe'),'--no-defaults','-h','127.0.0.1','--protocol=TCP','-P',port,'-u','root','shutdown'], capture_output=True, creationflags=flags, timeout=20)
+    if server.poll() is None and fixture_server(): subprocess.run([str(install/'mysql/bin/mysqladmin.exe'),'--no-defaults','-h','127.0.0.1','--protocol=TCP','-P',port,'-u','root','shutdown'], capture_output=True, creationflags=flags, timeout=20)
     try: server.wait(timeout=15)
     except subprocess.TimeoutExpired: server.kill(); server.wait()
     print('EVIDENCE', evidence, flush=True)

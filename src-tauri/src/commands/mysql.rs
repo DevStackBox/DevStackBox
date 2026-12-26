@@ -8,14 +8,13 @@ use crate::types::ServiceInfo;
 use crate::utils::config_ports::mysql_port;
 use crate::utils::config_version::needs_config_migration;
 use crate::utils::mysql_connection::{
-    mysqldump_command, mysql_command, mysqladmin_command, prepare_mysql_client,
+    mysqldump_command, mysql_command, prepare_mysql_client,
 };
 use crate::utils::mysql_credentials::write_stored_root_password;
 use crate::utils::mysql_sql::{escape_mysql_string_literal, quote_mysql_user_host, validate_mysql_host};
 use crate::utils::paths::{get_installation_path, get_mysqld_exe, to_apache_path, user_config_dir, user_logs_dir, user_mysql_data_dir};
 use crate::utils::process::{
-    create_hidden_command, ensure_port_available, find_our_processes, is_our_process_running,
-    kill_pid,
+    create_hidden_command, ensure_port_available, is_our_process_running,
 };
 
 pub const MYSQL_CONFIG_VERSION: u32 = 2;
@@ -136,46 +135,9 @@ pub async fn start_mysql() -> Result<bool, String> {
 #[tauri::command]
 pub async fn stop_mysql() -> Result<bool, String> {
     let _maintenance = super::log_management::MaintenanceAfterStop;
-    let _lock = super::mysql_import::MYSQL_DATA_LOCK.try_lock().map_err(|_| "A database operation is running. Cancel it or wait before stopping MySQL.")?;
-    let _tray_activity = crate::tray::ServiceActivity::stopping("MySQL");
-    let mysql_path = mysqld_exe_path();
-
-    if !is_our_process_running("mysqld.exe", &mysql_path) {
-        return Ok(true);
-    }
-
-    if let Ok(mut admin) = crate::utils::mysql_connection::verify_mysql_datadir().and_then(|_| mysqladmin_command()) {
-        let _ = admin.arg("shutdown").output();
-        for _ in 0..20 {
-            if find_our_processes("mysqld.exe", &mysql_path).is_empty() {
-                return Ok(true);
-            }
-            sleep(Duration::from_millis(500)).await;
-        }
-    }
-
-    let mut errors: Vec<String> = Vec::new();
-    for attempt in 0..4 {
-        let pids = find_our_processes("mysqld.exe", &mysql_path);
-        if pids.is_empty() {
-            return Ok(true);
-        }
-        for pid in pids {
-            if let Err(e) = kill_pid(pid) {
-                errors.push(e);
-            }
-        }
-        sleep(Duration::from_millis(if attempt == 0 { 1000 } else { 500 })).await;
-    }
-
-    if find_our_processes("mysqld.exe", &mysql_path).is_empty() {
-        Ok(true)
-    } else {
-        Err(format!(
-            "DevStackBox MySQL process still running after shutdown attempts. Errors: {}",
-            errors.join("; ")
-        ))
-    }
+    tauri::async_runtime::spawn_blocking(super::shutdown::stop_mysql_only)
+        .await.map_err(|_| "MySQL shutdown could not be verified.")??;
+    Ok(true)
 }
 
 pub async fn ensure_mysql_config() -> Result<(), String> {
@@ -330,17 +292,7 @@ pub async fn backup_mysql_database() -> Result<String, String> {
 pub async fn list_mysql_databases() -> Result<Vec<String>, String> {
     prepare_mysql_client()?;
 
-    let output = mysql_command()?
-        .args(["-N", "-B", "-e", "SHOW DATABASES"])
-        .output()
-        .map_err(|e| format!("Failed to execute mysql client: {}", e))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("mysql query failed: {}", stderr.trim()));
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stdout = crate::utils::database_io::query(mysql_command()?, "SHOW DATABASES;")?;
     let system = ["information_schema", "performance_schema", "mysql", "sys"];
     let dbs: Vec<String> = stdout
         .lines()

@@ -1,23 +1,20 @@
-// Channel-aware update check (stable vs beta endpoint from app-settings.json).
-
 use serde::Serialize;
 use tauri::{Manager, Runtime, Webview};
 use tauri_plugin_updater::UpdaterExt;
 use url::Url;
 
-use crate::utils::app_settings::read_app_settings;
-
 const STABLE_ENDPOINT: &str =
     "https://github.com/DevStackBox/DevStackBox/releases/latest/download/latest.json";
-const BETA_ENDPOINT: &str =
-    "https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.9-beta/latest.json";
 
+// Legacy profiles may still contain "beta". Only the stable feed is maintained.
 pub fn updater_endpoint_string() -> String {
-    if read_app_settings().update_channel == "beta" {
-        BETA_ENDPOINT.to_string()
-    } else {
-        STABLE_ENDPOINT.to_string()
-    }
+    STABLE_ENDPOINT.to_owned()
+}
+
+#[test]
+fn updates_use_the_latest_stable_feed() {
+    assert_eq!(get_updater_endpoint().unwrap(),
+        "https://github.com/DevStackBox/DevStackBox/releases/latest/download/latest.json");
 }
 
 #[derive(Serialize)]
@@ -45,10 +42,12 @@ pub async fn install_app_update<R: Runtime>(
     on_event: tauri::ipc::Channel<serde_json::Value>,
 ) -> Result<(), String> {
     let _owner = super::mysql_import::MYSQL_DATA_LOCK.try_lock()?;
+    let update = webview.resources_table().get::<tauri_plugin_updater::Update>(rid).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(super::shutdown::stop_for_update)
+        .await.map_err(|_| "Service shutdown could not be verified.")??;
     if super::apache::get_apache_status().await?.running || super::mysql::get_mysql_status().await?.running {
         return Err("Stop Apache and MySQL before installing the update.".into());
     }
-    let update = webview.resources_table().get::<tauri_plugin_updater::Update>(rid).map_err(|e| e.to_string())?;
     let mut started = false;
     update.download_and_install(
         |chunk_length, content_length| {

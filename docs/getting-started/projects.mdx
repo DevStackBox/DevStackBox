@@ -44,7 +44,7 @@ The response check measures an HTTP result; HTTPS trust and the saved PHP select
 
 Download PHP in **Services → PHP → Versions** first. In **Projects → Manage project → PHP & tools**, choose an installed runtime and apply. Select **Use global default** to follow the stack default again.
 
-A pinned runtime handles that site's HTTP and HTTPS independently of other projects. Missing or invalid runtimes cannot be selected. The terminal still uses global PHP; project-aware terminal sessions are future work.
+A pinned runtime handles that site's HTTP and HTTPS independently of other projects. Missing or invalid runtimes cannot be selected. Choose **Open project terminal** to use this selection in a new shell at the saved project folder.
 
 Pinned runtimes use a separate generated php.ini per version. Custom global php.ini settings are not copied automatically. Per-version extension editing is not yet available in the UI.
 
@@ -80,7 +80,7 @@ If a site change reports generated hosts missing from saved records, inspect the
 
 ## Planned, not bundled
 
-Project database linking, project-aware terminals, Git/SSH, and Laravel/WordPress installation are future work. Frameworks will download from upstream on demand, not ship in the installer. AI integration is deferred.
+Project database linking, Git/SSH, and Laravel/WordPress installation are future work. Frameworks will download from upstream on demand, not ship in the installer. AI integration is deferred.
 
 ![Project details showing website response and HTTPS status](../images/v0.1.19/project-details.jpg)
 

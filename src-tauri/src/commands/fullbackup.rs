@@ -63,7 +63,7 @@ fn validate_archive_limits<R: Read + std::io::Seek>(archive: &mut zip::ZipArchiv
     for i in 0..archive.len() {
         check_cancel()?;
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        let name = entry.name().to_string();
+        let name = entry.name().map_err(|_| "Invalid ZIP entry name")?.into_owned();
         if name.contains('\\') || name.contains(':') || name.split('/').any(|p| p == ".." || p.ends_with('.') || p.ends_with(' ')) || entry.enclosed_name().is_none() {
             return Err("Unsafe backup path".into());
         }
@@ -436,7 +436,7 @@ pub async fn restore_full_backup(
         let mut entry = archive
             .by_index(i)
             .map_err(|e| format!("Zip read error: {}", e))?;
-        let zip_name = entry.name().to_string();
+        let zip_name = entry.name().map_err(|_| "Invalid ZIP entry name")?.into_owned();
         if is_operation_lock(&zip_name) { continue; }
         if zip_name.starts_with("config/https/") || zip_name.starts_with("config/ssl/") { continue; }
 
@@ -615,10 +615,18 @@ mod lifecycle_tests {
     fn shared_owner_blocks_service_changes_and_exit_registry() {
         let owner = super::super::mysql_import::MYSQL_DATA_LOCK.try_lock().unwrap();
         assert!(super::super::database_workspace::has_active_database_operation());
+        let request = super::super::database_workspace::Request {
+            kind: "export".into(), sources: vec!["example".into()], targets: vec![],
+            format: "sql".into(), content: "all".into(), destination: None, reviewed: false,
+        };
+        assert_eq!(super::super::database_workspace::start_database_operation(request).unwrap_err(),
+                   "Another database operation is in progress");
         tauri::async_runtime::block_on(async {
             assert!(super::super::apache::stop_apache().await.is_err());
             assert!(super::super::apache::start_apache().await.is_err());
             assert!(super::super::mysql::stop_mysql().await.is_err());
+            assert!(super::super::system::stop_all_services().await.is_err());
+            assert!(super::super::shutdown::stop_for_maintenance().is_err());
             assert!(super::super::mysql::start_mysql().await.is_err());
         });
         drop(owner);

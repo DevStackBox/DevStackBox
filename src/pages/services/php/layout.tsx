@@ -1,4 +1,4 @@
-import { Server, Puzzle, FileCog, Layers } from "lucide-react";
+import { Server, Puzzle, FileCog, Layers, SquareTerminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ServiceWorkspaceLayout } from "@/components/service-workspace-layout";
 import { ServiceWorkspaceHeader } from "@/components/service-workspace-header";
@@ -29,6 +29,7 @@ export function PhpLayout() {
       label: t("navigation.versions", "Versions"),
       icon: Layers,
     },
+    { to: ROUTES.phpComposer.path, label: "Composer", icon: SquareTerminal },
   ];
 
   return (

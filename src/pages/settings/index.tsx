@@ -26,7 +26,6 @@ import {
   AUTOSTART_APACHE_KEY,
   AUTOSTART_MYSQL_KEY,
   MINIMIZE_TO_TRAY_KEY,
-  UPDATE_CHANNEL_KEY,
   syncAppSettingsToBackend,
 } from "@/lib/app-settings";
 
@@ -53,10 +52,31 @@ export function SettingsPage({}: SettingsPageProps) {
   const [minimizeToTray, setMinimizeToTray] = useState<boolean>(
     () => localStorage.getItem(MINIMIZE_TO_TRAY_KEY) !== "false",
   );
-  const [updateChannel, setUpdateChannel] = useState<string>(
-    () => localStorage.getItem(UPDATE_CHANNEL_KEY) ?? "stable",
-  );
-
+  const [quitPolicy, setQuitPolicy] = useState("ask");
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [policyReady, setPolicyReady] = useState(false);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    void safeInvoke<{ quitPolicy: string }>(TAURI_COMMANDS.system.getAppSettings, undefined, { fresh: true })
+      .then(settings => {
+        if (!disposed && settings) {
+          setQuitPolicy(settings.quitPolicy);
+          setPolicyReady(true);
+        }
+      })
+      .catch(() => { if (!disposed) toast({ variant: "destructive", title: t("settings.quitError") }); });
+    return () => { disposed = true; };
+  }, [t, toast]);
+  const changePolicy = async (policy: string) => {
+    setSavingPolicy(true);
+    try {
+      await safeInvoke(TAURI_COMMANDS.system.setQuitPolicy, { policy });
+      setQuitPolicy(policy);
+    } catch {
+      toast({ variant: "destructive", title: t("settings.quitError") });
+    } finally { setSavingPolicy(false); }
+  };
   const persistBool = (key: string, value: boolean) => {
     localStorage.setItem(key, String(value));
     void syncAppSettingsToBackend();
@@ -281,39 +301,10 @@ export function SettingsPage({}: SettingsPageProps) {
                 {t("settings.updateChannel", "Update channel")}
               </div>
               <div className="text-xs text-muted-foreground">
-                {t(
-                  "settings.updateChannelDesc",
-                  "Stable receives signed releases. Beta receives pre-releases.",
-                )}
+                {t("settings.updateChannelDesc")}
               </div>
             </div>
-            <Select
-              value={updateChannel}
-              onValueChange={(v) => {
-                setUpdateChannel(v);
-                localStorage.setItem(UPDATE_CHANNEL_KEY, v);
-                void syncAppSettingsToBackend();
-                toast({
-                  title: t("settings.updateChannelSet", "Update channel set"),
-                  description: t(
-                    "settings.updateChannelHint",
-                    "Takes effect on the next update check.",
-                  ),
-                });
-              }}
-            >
-              <SelectTrigger className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="stable">
-                  {t("settings.channelStable", "Stable")}
-                </SelectItem>
-                <SelectItem value="beta">
-                  {t("settings.channelBeta", "Beta")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            <span className="text-sm font-medium">{t("settings.channelStable")}</span>
           </div>
         </CardContent>
       </Card>
@@ -391,6 +382,22 @@ export function SettingsPage({}: SettingsPageProps) {
                 persistBool(MINIMIZE_TO_TRAY_KEY, v);
               }}
             />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-48 flex-1">
+              <div className="text-sm font-medium">{t("settings.quitPolicy")}</div>
+              <div className="text-xs text-muted-foreground">{t("settings.quitHint")}</div>
+            </div>
+            <Select value={quitPolicy} disabled={!policyReady || savingPolicy} onValueChange={changePolicy}>
+              <SelectTrigger aria-label={t("settings.quitPolicy")} className="w-64 max-w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ask">{t("settings.quitAsk")}</SelectItem>
+                <SelectItem value="stop">{t("settings.quitStop")}</SelectItem>
+                <SelectItem value="keep">{t("settings.quitKeep")}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </CardContent>
       </Card>

@@ -3,17 +3,41 @@ use std::io::{Read, Write};
 use std::path::Path;
 use crate::utils::mysql_process::{Command, Stdio, Child};
 
+// Windows mysql.exe can exit successfully without flushing the last result to
+// a pipe. Require a complete response even when the requested row set is empty.
+// Only used with internal SQL. Never wrap user dumps or replay a missing reply.
+fn checked_reply(output: &[u8], tag: &str) -> Result<String, String> {
+    const INCOMPLETE: &str = "MySQL returned an incomplete response. Changes may have been applied. Check the database before retrying.";
+    let line = |label: &str| format!("{tag}_{label}");
+    let start = line("begin");
+    let end = line("end");
+    let data = std::str::from_utf8(output).map_err(|_| INCOMPLETE)?;
+    for newline in ["\r\n", "\n"] {
+        if let Some(rows) = data.strip_prefix(&format!("{start}{newline}"))
+            .and_then(|s| s.strip_suffix(&format!("{end}{newline}")))
+        {
+            if rows.is_empty() || rows.ends_with(newline) {
+                return Ok(rows.to_owned());
+            }
+        }
+    }
+    Err(INCOMPLETE.into())
+}
+
 pub fn query(mut command: Command, sql: &str) -> Result<String, String> {
     // SQL (including account passwords) is never a process argument.
     let mut child = command
-        .args(["--batch", "--skip-column-names", "--binary-mode"])
+        .args(["--batch", "--skip-column-names", "--binary-mode", "--unbuffered", "--skip-reconnect", "--default-character-set=utf8mb4"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Could not start MySQL client: {e}"))?;
     let input = child.stdin.take().ok_or("MySQL input unavailable")?;
-    let statement = format!("SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES';\n{sql}\n");
+    let tag = format!("dsb_{}", unique_suffix());
+    let sql = sql.trim_end();
+    let terminator = if sql.ends_with(';') { "" } else { ";" };
+    let statement = format!("SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES';\nSELECT '{tag}_begin';\n{sql}{terminator}\nSELECT '{tag}_end';\n");
     let writer = std::thread::spawn(move || {
         let mut input = input;
         input.write_all(statement.as_bytes())
@@ -30,7 +54,7 @@ pub fn query(mut command: Command, sql: &str) -> Result<String, String> {
         return Err(format!("MySQL rejected the operation{}; check the account, permissions and input. Sensitive query details were omitted.", code.map(|c| format!(" (error {c})")).unwrap_or_default()));
     }
     written.map_err(|e| format!("Could not send MySQL input: {e}"))?;
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    checked_reply(&output.stdout, &tag)
 }
 
 pub fn dump(mut command: Command, destination: &Path) -> Result<(), String> {
@@ -145,6 +169,21 @@ pub fn wait_bounded(mut child: Child, timeout: std::time::Duration, limit: usize
 #[cfg(all(test, windows))]
 mod bounded_tests {
     use super::*;
+    #[test]
+    fn validates_mysql_frames_even_for_empty_results() {
+        for newline in ["\r\n", "\n"] {
+            for rows in [String::new(), format!("0{newline}"), format!("नाम\t1{newline}2{newline}")] {
+                let response = format!("test_begin{newline}{rows}test_end{newline}");
+                assert_eq!(checked_reply(response.as_bytes(), "test").unwrap(), rows);
+            }
+        }
+        for bad in ["", "1\n", "test_begin\nsecret\n", "test_end\n", "test_begin\n1test_end\n",
+                    "test_begin\n1\ntest_end\nextra\n", "other_begin\nother_end\n"] {
+            let error = checked_reply(bad.as_bytes(), "test").unwrap_err();
+            assert!(!error.contains("secret"));
+        }
+    }
+
     #[test]
     fn timeout_and_output_limit_reap_clients() {
         let mut cmd = Command::new(std::path::Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32/WindowsPowerShell/v1.0/powershell.exe"));

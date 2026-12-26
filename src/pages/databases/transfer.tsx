@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDatabaseCache } from "@/context/database-cache-context";
@@ -36,11 +37,31 @@ export function DatabaseTransferPage() {
   const live = services.mysql.state === "running";
   const {
     operations,
+    starting,
     active,
     error: historyError,
     start,
     cancel,
   } = useDatabaseOperations();
+  const [checking, setChecking] = useState<string | null>(null);
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const job = operations.find(op => ["queued", "running"].includes(op.status));
+  const current = job?.items.find(item => item.status === "running");
+  const cancelling = job && (job.id === cancelId || job.phase === "cancelling");
+  const stage = historyError && active ? "statusUnavailable"
+    : cancelling ? "cancelling"
+    : job?.phase ?? (job?.status === "queued" ? "queued"
+      : current ? (job?.kind === "import" ? "importing" : job?.kind === "export" ? "exporting" : "backingUp")
+      : active || starting ? "preparingTransfer" : null);
+  const [trackedId, setTrackedId] = useState<string | null>(null);
+  const finished = operations.find(op => op.id === trackedId && !["running", "queued"].includes(op.status));
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (job) setTrackedId(job.id);
+  }, [job?.id]);
+  useEffect(() => {
+    if (starting || checking === "preview") panel.current?.scrollIntoView?.({ block: "nearest" });
+  }, [starting, checking]);
   const location = useLocation();
   const navigate = useNavigate();
   const [tab, setTab] = useState("export");
@@ -55,7 +76,6 @@ export function DatabaseTransferPage() {
   const [backups, setBackups] = useState<BackupRecord[]>([]);
   const [backupScope, setBackupScope] = useState("");
   const [serverReviewed, setServerReviewed] = useState(false);
-  const [checking, setChecking] = useState<string | null>(null);
   const inspection = useRef(0);
   const [deleteTarget, setDeleteTarget] = useState<BackupRecord | null>(null);
   const [deleteName, setDeleteName] = useState("");
@@ -101,7 +121,7 @@ export function DatabaseTransferPage() {
   const run = async (kind: DatabaseRequest["kind"]) => {
     setError(null);
     try {
-      await start({
+      const id = await start({
         kind,
         sources: kind === "import" ? files : selected,
         targets:
@@ -111,6 +131,7 @@ export function DatabaseTransferPage() {
         destination: destination || null,
         reviewed,
       });
+      setTrackedId(id);
       setTab("activity");
       setReviewed(false);
     } catch (e) {
@@ -179,6 +200,7 @@ export function DatabaseTransferPage() {
             aria-pressed={tab === key}
             variant={tab === key ? "default" : "outline"}
             onClick={() => {
+              if (tab === "activity" && !active) setTrackedId(null);
               setTab(key);
               setError(null);
             }}
@@ -187,6 +209,50 @@ export function DatabaseTransferPage() {
           </Button>
         ))}
       </div>
+      {(stage || checking === "preview") && (
+        <div ref={panel} className="rounded-lg border border-primary/40 bg-primary/5 p-4 space-y-2">
+          <div role="status" aria-live="polite" aria-atomic="true" className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2 font-semibold">
+              <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+              {(job || starting) && <span>{text(job?.kind ?? starting!)} ·</span>}
+              {text(stage ?? "checking")}
+            </div>
+            {job && (
+              <p className="text-sm">
+                {text("completed")} {job.items.filter(i => i.status === "completed").length} / {job.items.length}
+                {current && <span className="ml-3 break-all font-mono">
+                  {current.source.split(/[\\/]/).pop()}{current.target && ` → ${current.target}`}
+                </span>}
+              </p>
+            )}
+          </div>
+          {current && current.bytes > 0 && <p className="text-sm tabular-nums">
+            {formatBytes(current.bytes)} {text("processed")}
+          </p>}
+          {stage && <p className="text-sm">{text(cancelling && job?.kind === "import" ? "partialImport" : "keepOpen")}</p>}
+          {job && (
+            <Button size="sm" variant="outline" disabled={!!cancelling}
+              onClick={async () => {
+                setError(null);
+                setCancelId(job.id);
+                try { await cancel(job.id); }
+                catch (e) { setCancelId(null); setError(String(e)); }
+              }}>
+              {text("cancelOperation")}
+            </Button>
+          )}
+        </div>
+      )}
+      {finished && !active && tab !== "activity" && !checking && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
+          <strong role="status" className={finished.status === "completed" ? "" : "text-destructive"}>
+            {text(finished.kind)} · {text(finished.status)}
+          </strong>
+          <Button size="sm" variant="outline" onClick={() => setTab("activity")}>
+            {text("viewResult")}
+          </Button>
+        </div>
+      )}
       {(error || historyError) && (
         <p
           role="alert"
@@ -459,7 +525,7 @@ export function DatabaseTransferPage() {
               disabled={!live || active || !serverReviewed}
               onClick={async () => {
                 try {
-                  await start({
+                  const id = await start({
                     kind: "serverBackup",
                     sources: ["server"],
                     targets: [],
@@ -468,6 +534,7 @@ export function DatabaseTransferPage() {
                     destination: null,
                     reviewed: true,
                   });
+                  setTrackedId(id);
                   setServerReviewed(false);
                   setTab("activity");
                 } catch (e) {
@@ -615,14 +682,14 @@ export function DatabaseTransferPage() {
           <p className="text-sm text-muted-foreground">
             {text("activityDescription")}
           </p>
-          {!operations.length && <p>{text("noActivity")}</p>}
+          {!active && !historyError && !operations.length && <p>{text("noActivity")}</p>}
           {operations.map((op) => (
             <article
               key={op.id}
               className="rounded-md border bg-card p-4 space-y-3"
             >
               <div className="flex flex-wrap justify-between gap-2">
-                <strong>
+                <strong role={op === operations[0] && !active ? "status" : undefined}>
                   {text(op.kind)} · {text(op.status)}
                 </strong>
                 <span className="text-sm">
@@ -630,7 +697,7 @@ export function DatabaseTransferPage() {
                 </span>
               </div>
               {op.error && (
-                <p role="alert" className="text-sm">
+                <p className="break-words text-sm text-destructive">
                   {op.error}
                 </p>
               )}
@@ -646,7 +713,7 @@ export function DatabaseTransferPage() {
                         ? ` · ${formatBytes(item.bytes)} ${text("processed")}`
                         : ""}
                     </p>
-                    {item.error && <p>{item.error}</p>}
+                    {item.error && item.error !== op.error && <p>{item.error}</p>}
                     {item.output && (
                       <Button
                         size="sm"
@@ -659,15 +726,8 @@ export function DatabaseTransferPage() {
                   </li>
                 ))}
               </ul>
-              {["queued", "running"].includes(op.status) && (
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    void cancel(op.id).catch((e) => setError(String(e)))
-                  }
-                >
-                  {text("cancelOperation")}
-                </Button>
+              {op.kind === "import" && ["failed", "cancelled", "interrupted"].includes(op.status) && (
+                <p className="text-sm">{text("partialImport")}</p>
               )}
               {!active &&
                 op.kind === "import" &&

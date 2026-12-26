@@ -1,9 +1,13 @@
 param(
-  [string]$Version = "5.2.2",
-  [Parameter(Mandatory = $true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$Sha256,
+  [string]$Version,
+  [string]$Sha256 = "2d2e13c735366d318425c78e4ee2cc8fc648d77faba3ddea2cd516e43885733f",
+  [string]$ArchivePath,
   [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot)
 )
 $ErrorActionPreference = "Stop"
+$policy = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../config/runtime-policy.json') -Raw | ConvertFrom-Json
+if (!$Version) { $Version = $policy.runtimeCandidates.phpMyAdmin }
+if ($Version -ne $policy.runtimeCandidates.phpMyAdmin -or $Version -ne '5.2.3' -or $Sha256 -ne '2d2e13c735366d318425c78e4ee2cc8fc648d77faba3ddea2cd516e43885733f') { throw 'Unreviewed phpMyAdmin release' }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Use an exact stable release version." }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 $pmaDir = Join-Path $RepoRoot 'phpmyadmin'
@@ -16,7 +20,8 @@ $extractedName = "phpMyAdmin-$Version-all-languages"
 $extracted = Join-Path $temp $extractedName
 $backupDir = Join-Path $RepoRoot ("phpmyadmin-backup-" + [guid]::NewGuid().ToString('N'))
 try {
-  Invoke-WebRequest -Uri "https://files.phpmyadmin.net/phpMyAdmin/$Version/$zipName" -OutFile $zipPath -UseBasicParsing
+  if ($ArchivePath) { Copy-Item -LiteralPath $ArchivePath -Destination $zipPath }
+  else { Invoke-WebRequest -Uri "https://files.phpmyadmin.net/phpMyAdmin/$Version/$zipName" -OutFile $zipPath -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 180 }
   if ((Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash -ne $Sha256) { throw 'Archive checksum does not match the supplied trusted SHA-256.' }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)

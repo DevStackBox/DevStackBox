@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "revision": "2026-12-22.3",
+  "platform": "windows-x64",
+  "defaultPhpBranch": "8.3",
+  "runtimeCandidates": {
+    "apache": "2.4.72",
+    "mysql": "8.4.13.1",
+    "phpMyAdmin": "5.2.3"
+  },
+  "phpBranches": [
+    {
+      "branch": "8.2",
+      "securityMinimum": "8.2.35",
+      "securityThrough": "2026-12-31",
+      "toolset": "vs16",
+      "candidate": "8.2.37",
+      "sha256": "8ce69a41664895f49445d653895ab43e8601f204b62f8e5528ca9f8acc5f521e"
+    },
+    {
+      "branch": "8.3",
+      "securityMinimum": "8.3.36",
+      "securityThrough": "2027-12-31",
+      "toolset": "vs16",
+      "candidate": "8.3.38",
+      "sha256": "302f54e27d56df546f88ed684263d0197a5c2aa091fa09499125058a06d047a7"
+    },
+    {
+      "branch": "8.4",
+      "securityMinimum": "8.4.27",
+      "securityThrough": "2028-12-31",
+      "toolset": "vs17",
+      "candidate": "8.4.29",
+      "sha256": "d330ec78316846eb34635bd4f84f0faac78245127e07fab78448478a7ee2b1d6"
+    },
+    {
+      "branch": "8.5",
+      "securityMinimum": "8.5.12",
+      "securityThrough": "2029-12-31",
+      "toolset": "vs17",
+      "candidate": "8.5.14",
+      "sha256": "4240f63b893efe5c1096a943ad15f2086423e6a72337d8087d33255b8fcc00c3"
+    }
+  ],
+  "retiredPhpBranches": [
+    {
+      "branch": "8.1",
+      "securityEnded": "2025-12-31"
+    }
+  ]
+}
