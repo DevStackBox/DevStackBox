@@ -1,5 +1,14 @@
 {
   "composer": {
+    "bundled": "शामिल",
+    "folder": "कार्य फ़ोल्डर",
+    "php": "PHP",
+    "phpPinned": "{{branch}} · प्रोजेक्ट चयन",
+    "phpDefault": "डिफ़ॉल्ट संस्करण",
+    "dependencies": "निर्भरताएँ",
+    "noManifest": "इस फ़ोल्डर में composer.json नहीं है",
+    "lockFound": "composer.lock मिला",
+    "noLock": "अभी composer.lock नहीं है",
     "title": "Composer",
     "version": "संस्करण जाँचें",
     "validate": "सत्यापित करें",

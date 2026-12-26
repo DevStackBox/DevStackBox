@@ -385,7 +385,7 @@ export function ProjectDetailsPage() {
               . Select an installed PHP version for this project's HTTP and
               HTTPS requests. This is the saved setting, not a measurement of the PHP runtime serving a live request.
             </p>
-            <ComposerTools key={site.id} projectId={site.id} disabled={blocked || dirty || !site.project_root} />
+            <ComposerTools key={site.id} projectId={site.id} disabled={blocked || dirty || !site.project_root} folder={site.project_root} pinned={site.php_version ?? null} />
             {site.php_version &&
               !phpVersions.some((v) => v.version === site.php_version) && (
                 <p role="alert" className="text-sm text-destructive">

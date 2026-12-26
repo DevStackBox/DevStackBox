@@ -1,5 +1,14 @@
 {
   "composer": {
+    "bundled": "Bundled",
+    "folder": "Working folder",
+    "php": "PHP",
+    "phpPinned": "{{branch}} · project selection",
+    "phpDefault": "Default version",
+    "dependencies": "Dependencies",
+    "noManifest": "No composer.json in this folder",
+    "lockFound": "composer.lock found",
+    "noLock": "No composer.lock yet",
     "title": "Composer",
     "version": "Check version",
     "validate": "Validate",

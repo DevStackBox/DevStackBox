@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { safeInvoke } from "@/lib/tauri";
 
 type Action = "version" | "validate" | "platform" | "audit" | "install";
@@ -18,7 +19,15 @@ function subscribe(listener: () => void) {
 }
 const snapshot = () => current;
 
-export function ComposerTools({projectId, disabled = false}: {projectId?: string; disabled?: boolean}) {
+// `folder` and `pinned` come from the caller's already-loaded project, so the
+// panel adds no native call. The confirmation dialog still reports the folder,
+// PHP version and lockfile state authoritatively before an online command runs.
+export function ComposerTools({projectId, disabled = false, folder, pinned}: {
+  projectId?: string;
+  disabled?: boolean;
+  folder?: string;
+  pinned?: string | null;
+}) {
   const { t } = useTranslation();
   const job = useSyncExternalStore(subscribe, snapshot);
   const busy = job?.state === "running" || job?.state === "cancelling";
@@ -37,8 +46,23 @@ export function ComposerTools({projectId, disabled = false}: {projectId?: string
   }
   return (
     <section className="space-y-3 rounded-lg border bg-card p-4">
-      <h3 className="font-medium">Composer 2.11.4</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-medium">Composer 2.11.4</h3>
+        <Badge variant="secondary">{t("composer.bundled", "Bundled")}</Badge>
+      </div>
       <p className="text-sm text-muted-foreground">{t(projectId ? "composer.project" : "composer.overview")}</p>
+      {projectId && folder && (
+        <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="text-muted-foreground">{t("composer.folder", "Working folder")}</dt>
+          <dd className="break-all font-mono text-xs">{folder}</dd>
+          <dt className="text-muted-foreground">{t("composer.php", "PHP")}</dt>
+          <dd>
+            {pinned
+              ? t("composer.phpPinned", "{{branch}} · project selection", { branch: pinned })
+              : t("composer.phpDefault", "Default version")}
+          </dd>
+        </dl>
+      )}
       <div className="flex flex-wrap gap-2">
         {actions.map(action => <Button key={action} type="button" size="sm" variant="outline"
           disabled={disabled || busy} onClick={() => void run(action)}>
