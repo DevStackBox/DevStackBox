@@ -154,6 +154,10 @@ pub fn mcp_revoke(id: Option<String>) -> Result<(), String> {
     if !RELEASE_ENABLED {
         return withheld();
     }
+    revoke_session(id)
+}
+
+fn revoke_session(id: Option<String>) -> Result<(), String> {
     let mut sessions = SESSIONS.lock().map_err(|_| "MCP unavailable")?;
     sessions.retain(|k, s| {
         if id.as_ref().is_none_or(|v| v == k) {
@@ -176,6 +180,16 @@ pub fn mcp_review(
     if !RELEASE_ENABLED {
         return withheld();
     }
+    review_session(id, stack, runtimes, actions, selected)
+}
+
+fn review_session(
+    id: String,
+    stack: bool,
+    runtimes: bool,
+    actions: Option<bool>,
+    selected: BTreeMap<String, String>,
+) -> Result<(), String> {
     if (!stack && !runtimes && selected.is_empty() && actions != Some(true)) || selected.len() > 50 {
         return Err("Select permissions for up to 50 projects".into());
     }
@@ -704,15 +718,15 @@ mod tests {
             let (a, mut first) = connect().await;
             let (b, mut second) = connect().await;
             assert!(!allowed(&mut first).await);
-            mcp_review(a.clone(), true, false, None, BTreeMap::new()).unwrap();
-            assert!(mcp_review(a.clone(), true, false, None, BTreeMap::new()).is_err());
+            review_session(a.clone(), true, false, None, BTreeMap::new()).unwrap();
+            assert!(review_session(a.clone(), true, false, None, BTreeMap::new()).is_err());
             assert!(allowed(&mut first).await);
             assert!(!allowed(&mut second).await);
-            mcp_revoke(Some(a)).unwrap();
+            revoke_session(Some(a)).unwrap();
             assert!(frame(&mut first).await.is_err());
             SESSIONS.lock().unwrap().get_mut(&b).unwrap().expires = Instant::now();
-            assert!(mcp_review(b.clone(), true, false, None, BTreeMap::new()).is_err());
-            mcp_revoke(Some(b)).unwrap();
+            assert!(review_session(b.clone(), true, false, None, BTreeMap::new()).is_err());
+            revoke_session(Some(b)).unwrap();
             assert!(frame(&mut second).await.is_err());
         })
         .await
@@ -750,7 +764,7 @@ mod tests {
             send(&mut input,br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).await.unwrap();
             send(&mut input,br#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"list_projects"},"id":2}"#).await.unwrap();
             assert_eq!(serde_json::from_slice::<Value>(&frame(&mut output).await.unwrap()).unwrap()["result"]["isError"],true);
-            mcp_revoke(Some(id)).unwrap();
+            revoke_session(Some(id)).unwrap();
             assert!(child.wait().await.unwrap().success());
         }).await.unwrap();
     }
