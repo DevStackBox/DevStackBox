@@ -1,5 +1,7 @@
 param([switch]$Stage, [switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
+# Use Windows PowerShell inbox modules even when launched from a PowerShell 7 build.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 $sha = '7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835'
 $url = "https://download.visualstudio.microsoft.com/download/pr/c5d455ba-0384-409f-a5c4-c8faba4b0205/$sha/VC_redist.x64.exe"
 function Test-Runtime {
