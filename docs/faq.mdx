@@ -52,6 +52,14 @@ Email **hello@devstackbox.com**. Do not open public issues for vulnerabilities. 
 
 Yes, in v0.1.12. Download the runtime in PHP Versions, then select it in project details. Only installed runtimes are offered. Choose **Open project terminal** in project details to use the same PHP selection in a shell. Regular terminal tabs use the default PHP version. See [Projects, PHP & HTTPS](getting-started/projects).
 
+## Where do I find Composer?
+
+In the v0.1.23 preview, open **Services → PHP → Composer** to check the bundled version. For a project, open **Projects → Project details → PHP & tools** and check the selected PHP version and working folder before installing dependencies. See the [Composer guide](user-guide/php#composer).
+
+## Why is Local MCP missing from Settings?
+
+Check **About** first. The public v0.1.22 installer has three Settings tabs. The v0.1.23 preview adds **Local MCP** after **Import from XAMPP**. Access is off by default. You can [connect a trusted AI client](user-guide/settings#local-mcp), choose what it can read and review individual action requests.
+
 ## Can a trusted HTTPS site return 404?
 
 Yes. A certificate verifies the connection, not application routes or files. Check the document root and entry file in project details.
