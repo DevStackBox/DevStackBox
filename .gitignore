@@ -133,6 +133,7 @@ src-tauri/tauri.local-test.conf.json
 /packaging/.phpmyadmin-previous-*/
 
 /packaging/php-cli/
+/packaging/vc-runtime/
 
 # Local campaign planning, historical audit snapshots and implementation notes
 /docs/marketing/

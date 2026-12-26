@@ -435,9 +435,30 @@ FunctionEnd
 !macroend
 
 ; Require an idle installation before registry changes, preservation or file copy.
+!define DSB_VC_HELPER "${__FILEDIR__}\vc-runtime.ps1"
+!define DSB_VC_PACKAGE "${__FILEDIR__}\..\..\packaging\vc-runtime\VC_redist.x64.exe"
+!macro EnsureVisualCppRuntime
+  InitPluginsDir
+  DetailPrint "Checking Microsoft Visual C++ x64 runtime..."
+  File /oname=$PLUGINSDIR\vc-runtime.ps1 "${DSB_VC_HELPER}"
+  File /oname=$PLUGINSDIR\VC_redist.x64.exe "${DSB_VC_PACKAGE}"
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\vc-runtime.ps1"'
+  Pop $R0
+  ${If} $R0 == 3010
+    MessageBox MB_OK|MB_ICONEXCLAMATION "The Visual C++ runtime requires a restart. Restart Windows and run DevStackBox setup again." /SD IDOK
+    SetErrorLevel 3010
+    Abort
+  ${ElseIf} $R0 != 0
+    MessageBox MB_OK|MB_ICONSTOP "Setup could not verify the Microsoft Visual C++ x64 runtime. Install or repair it from https://aka.ms/vc14/vc_redist.x64.exe and retry." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $INSTDIR "C:\devstackbox"
   !insertmacro StopServicesBeforeUpgrade
+  !insertmacro EnsureVisualCppRuntime
   ; Remove a stale per-user uninstall entry left by earlier builds when this
   ; product migrates to a machine-wide install. Match the exact install path
   ; so another per-user installation can never be removed accidentally.
