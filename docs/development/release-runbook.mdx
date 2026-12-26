@@ -9,6 +9,8 @@ Run from the app repository root on Windows. Source preparation is not proof of 
 
 ## Preflight
 
+Run powershell.exe -NoProfile -File scripts/test-vc-runtime.ps1 to verify the pinned Microsoft package and reject a corrupted fixture. Confirm redistribution rights and test installation on a clean VM without the runtime, then repeat with a compatible runtime installed. Check Apache, PHP and MySQL before accepting the installer.
+
 ```powershell
 npm ci
 npm run check

@@ -10,5 +10,5 @@ Installers:
   - Architecture: x64
     InstallerType: exe
     InstallerUrl: https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.23/DevStackBox_0.1.23_x64-setup.exe
-    InstallerSha256: 4E20C624766809AFF8C023D26F3E6E214542CFB3F514F50DA3953E4CB05F44FD
+    InstallerSha256: 053AEF9AC3E6D51C37544B5D351B2AD9E0E81C6DE940483378106D5D3C2FC108
     Scope: machine

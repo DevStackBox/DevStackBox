@@ -1,10 +1,22 @@
 # Release validation history
 
-## v0.1.23 local candidate — 26 December 2026
+## v0.1.23 local candidate - 26 December 2026
 
 **Hold public distribution.** Tested on Windows x64 with disposable profiles and loopback ports. The installed working environment was left running. No public release, website deployment or signing credential changes.
 
-### Candidate identity
+### Replacement installer from 1171586
+
+- The previous installer failed on Windows 11 Enterprise Evaluation without VCRUNTIME140.dll. PHP failed and Apache displayed a loader error. Do not distribute the previous build.
+- Rebuilt with npm run build:release and regenerated local metadata with npm run finalize-release. The new installer is 133272569 bytes, SHA-256 053AEF9AC3E6D51C37544B5D351B2AD9E0E81C6DE940483378106D5D3C2FC108. Packaged desktop SHA-256 FCDE8D7BD199552C9289B546EE9C8E70ADA7AB79ABEC0D46D72849D4124FDD6F.
+- Verified updater signatures, all 4880 resource files and the extracted Microsoft runtime digest. Windows Authenticode status for DevStackBox remains NotSigned. Confirm Microsoft runtime redistribution rights before publishing.
+- Ran powershell.exe -NoProfile -File scripts/test-vc-runtime.ps1 (Microsoft signature and corrupt package rejection), npm run test:packaging (5 passed), node scripts/validate-docs.mjs (41 pages) and powershell.exe -NoProfile -File scripts/test-nsis-upgrade-stop.ps1 (compiled guards passed).
+- Restored a clean Hyper-V checkpoint with no installation, user profile data or VCRUNTIME140.dll. Ran setup /S. Verified exit 0, installed desktop digest, machine PATH, runtime 14.52.37025.0, httpd.exe -v (2.4.72) and php.exe -n -r 'echo PHP_VERSION;' (8.3.38). The console paused in selection mode. After resuming, both the original test and repeat probe reported success. Evidence in review-artifacts/vm23/phases.log and fresh-pass.png.
+
+- On a separate checkpoint, installed the Microsoft runtime and v0.1.22, then created a site marker, profile configuration, phpMyAdmin customization and an InnoDB BLOB. Upgraded with /S /UPDATE. Verified the markers, installed executable, machine PATH and runtime. MySQL 8.4.11 before and 8.4.13 after returned 00DEADBEEF01 and CHECK TABLE status OK on port 33976.
+- Ran uninstall.exe /S. Verified exit 0, desktop executable and PATH entry removed, site and profile markers intact and the test table file still present. This checks file retention only.
+- Restored the v0.1.22 checkpoint. Terminated setup when \_www_preserve contained the site marker. Moved partial files aside, restored the saved www folder and any phpMyAdmin configuration backup, then reran /S /UPDATE. Verified the same files, PHP, Apache, MySQL record and CHECK TABLE. This covers one interruption point with manual recovery. It does not demonstrate unattended rollback.
+
+### Superseded candidate identity
 
 - Installer source ce6f654. The helper used the same Rust and embedded configuration sources.
 - DevStackBox_0.1.23_x64-setup.exe, 114683078 bytes. SHA-256 4E20C624766809AFF8C023D26F3E6E214542CFB3F514F50DA3953E4CB05F44FD.
@@ -13,7 +25,7 @@
 - npm run build:release and npm run finalize-release passed. Verified both updater signatures and matching local manifests, notes and checksum. Windows Authenticode status was NotSigned.
 - Verified the prior v0.1.22 installer with node scripts/verify-updater-artifact.mjs and retained it locally. Extracted both signed installer payloads with 7-Zip. Compared 4880 candidate resources against build inputs, checked absence of PDB files and confirmed only PHP 8.3 is bundled.
 
-### Completed checks
+### Checks on the superseded build
 
 - npm run check:ci passed 105 tests, TypeScript, 33 screens, nine additional flows and 41 documentation pages. npm run test:packaging passed five tests.
 - cargo test --locked --manifest-path src-tauri/Cargo.toml --lib passed 105. Ran both ignored database tests separately using scripts/test-database-workspace.ps1 with and without -SqlZip. Both passed.
@@ -24,15 +36,14 @@
 - cargo build --locked --release --manifest-path src-tauri/Cargo.toml --example backup_qualification followed by python scripts/qualify-backup.py passed. Eight rejection fixtures preserved file and database snapshots. Nine phases exercised cancellation, forced termination and blocked service stops and Quit. Cancellation at the final website phase completed the restore. This is not a rollback guarantee.
 - python scripts/qualify-backup-mid-import.py review-artifacts/backup-qualification-1798289910 --desktop passed delayed cancellation and forced termination. Both left partial data unchanged through repeated restarts. Both recorded recovery ZIPs restored the original file and database.
 - Website npm test passed six tests. Lint, production build and HTTP smoke checks passed across 54 routes. The website changes remain local.
-- Local evidence is under review-artifacts/rc23-*.log, rc23-refresh and backup-qualification-1798289910. The initial failed runs are retained. See rc23-final-rust, rc23-final-backup, rc23-final-mid, rc23-final-verify, rc23-final-auth-db and rc23-profile-build logs. The mid-import driver copied the final extracted desktop executable.
+- Local evidence is under review-artifacts/rc23-\*.log, rc23-refresh and backup-qualification-1798289910. The initial failed runs are retained. See rc23-final-rust, rc23-final-backup, rc23-final-mid, rc23-final-verify, rc23-final-auth-db and rc23-profile-build logs. The mid-import driver copied the final extracted desktop executable.
 
 ### Outstanding release checks
 
-- Run the [installer checklist](getting-started/local-install-test.md) on disposable Windows systems. Full clean setup, second account, upgrade, interrupted upgrade, OS rollback, uninstall, real Laravel HTTPS and end-to-end updater acceptance remain open. Hyper-V inventory was inaccessible and Windows Sandbox was unavailable here.
+- Complete the [installer checklist](getting-started/local-install-test.md) on the replacement build. Desktop service startup, a second account, real Laravel HTTPS and end-to-end updater acceptance remain open. Repeat application-level tests from the previous build before sign-off. The VM checks used the command-line tools directly.
 - npm audit reported zero findings. cargo-audit reported zero vulnerability entries and 11 warnings. A locked Windows normal dependency tree included five flagged crates. Review anyhow and tokio soundness notices, pin-project-lite withdrawal and unmaintained serial and pin-utils before freezing the final build. No direct AsyncFd or downcast_mut call was found in application Rust sources. Transitive exposure remains unverified.
 - The former phpMyAdmin shared default is discarded. Managed profiles store a random cookie key outside the web root. Custom keys are preserved. With a custom temporary directory or unavailable storage, phpMyAdmin may display its per-session fallback warning.
 - Local MCP remains disabled. Editor identity and durable replay protection are unqualified.
-
 
 ## v0.1.19 qualification - 26 October 2026
 

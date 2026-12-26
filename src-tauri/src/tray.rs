@@ -46,8 +46,8 @@ impl Status {
             (Self::Starting, true) => ("busy", format!("{service} शुरू हो रहा है…")),
             (Self::Stopping, false) => ("busy", format!("Stopping {service}…")),
             (Self::Stopping, true) => ("busy", format!("{service} रुक रहा है…")),
-            (Self::Unknown, false) => ("unknown", format!("{service} — status unknown")),
-            (Self::Unknown, true) => ("unknown", format!("{service} — स्थिति अज्ञात")),
+            (Self::Unknown, false) => ("unknown", format!("{service} - status unknown")),
+            (Self::Unknown, true) => ("unknown", format!("{service} - स्थिति अज्ञात")),
         };
         (
             format!("{verb}-{service}"),

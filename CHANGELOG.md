@@ -14,10 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Reopening DevStackBox brings the existing window forward. The tray provides shortcuts to projects and service controls.
 - Improved shutdown handling for managed services and database operations. Back up your data before upgrading.
 - Bundled Composer for project tasks and removed debug symbols from the installer.
+- Included the Microsoft Visual C++ x64 runtime so Apache and PHP can start on a clean Windows installation.
 
 Local MCP remains disabled in this candidate.
 
-**Installer SHA-256:** `4E20C624766809AFF8C023D26F3E6E214542CFB3F514F50DA3953E4CB05F44FD`
+**Installer SHA-256:** `053AEF9AC3E6D51C37544B5D351B2AD9E0E81C6DE940483378106D5D3C2FC108`
 
 ## [0.1.22] - 2026-10-29
 
