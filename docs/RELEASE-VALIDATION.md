@@ -13,6 +13,16 @@
 - Windows 11 Enterprise Evaluation, Hyper-V. The launcher checked the candidate SHA-256 before setup and the installed desktop digest after setup. Clean /S passed without a preinstalled runtime. Setup registered PATH, installed runtime 14.52.37025.0 and returned Apache 2.4.72 and PHP 8.3.38. On a separate checkpoint /S /UPDATE from v0.1.22 preserved the site, profile marker, phpMyAdmin customization and MySQL row 00DEADBEEF01. CHECK TABLE returned OK on 8.4.13. Uninstall /S removed the desktop executable and PATH entry, retaining the site, profile marker and InnoDB table file. See vm23/phases.log fresh-204639783, upgrade-204917804 and uninstall-205103320.
 - Each session requires manual pairing. The helper PID does not authenticate an editor. Local approval writes a create-new request ID receipt before execution. Incomplete receipts prevent automatic reuse. Losing the local receipt folder or submitting a different ID defeats deduplication. Test cross-account isolation and forced termination during writes before public distribution.
 
+### Recovery and security follow-up on AF184FF7
+
+Windows x64, isolated local profiles and loopback MySQL. The candidate installer was unchanged by these test-only changes. Local evidence is in the sibling vm23 folder.
+
+- Built the matching test helper with cargo build --locked --release --manifest-path src-tauri/Cargo.toml --example backup_qualification. Ran python scripts/qualify-backup.py in a temporary test tree with the extracted MySQL files, followed by python scripts/qualify-backup-mid-import.py review-artifacts/backup-qualification-1798298867 --desktop with the extracted desktop binary. The helper injected failures and drove restore operations. Desktop restart checks used the actual packaged app.
+- All 27 phase checks ran across four backup and five restore phases. Eight rejected archive cases preserved the file and database snapshots. The late cancellation at restoring_www came after the last file was published and completed successfully. Both delayed cancellation and forced termination during SQL import left partial data unchanged through two desktop restarts each. Both recovery ZIPs restored the original file and row. See final-backup.log and final-mid.log.
+- cargo test --locked --manifest-path src-tauri/Cargo.toml --lib passed 106 tests with two ignored. Replaced ambiguous missing-manifest fixtures with a valid manifest, exact-limit success and specific errors for one excess entry or byte. This exercises scaled aggregate limits without creating a 32 GiB fixture.
+- node scripts/qualify-mcp-ui.mjs ../vm23/mcp-payload/devstackbox.exe --recovery passed. Forced exit after recording approval for project registration, before selecting a folder. Restart rejected the old invitation, required a new grant and refused the incomplete request ID without creating another approval. This is not a mid-write crash test for every action. The --clients run with the same payload also passed after correcting the test helper scope. See final-recovery2.log and final-clients2.log.
+- npm audit --json returned zero findings. cargo-audit audit --file src-tauri/Cargo.lock --json returned zero vulnerability entries and 11 warnings using advisory revision bc59f0e1a3b483937cc168f612e1fee83e0216ec. cargo tree --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc -e normal --prefix none included five warned packages. Tokio AsyncFd is Unix-specific. A source search across 297 resolved dependency source directories found no apparent anyhow Error::downcast_mut call outside anyhow itself. This is a source check only. Pending review includes anyhow 1.0.103 or newer, the withdrawn pin-project-lite 0.2.17 and unmaintained pin-utils and serial. No dependency changes were made. See final-rust.json, windows-tree.txt, downcasts.txt and final-npm.json.
+
 ### Previous installer from 1171586
 
 - The previous installer failed on Windows 11 Enterprise Evaluation without VCRUNTIME140.dll. PHP failed and Apache displayed a loader error. Do not distribute the previous build.
@@ -87,7 +97,7 @@
 - Not repeated in this pass: in-place upgrade from an installed v0.1.16 profile, or live Laravel project HTTP/HTTPS on a maintainer machine. Treat those as post-install checks if needed.
 - Release metadata finalized: `latest.json`, WinGet template, changelog SHA, `release/notes-v0.1.17.md`.
 
-v0.1.12 was published on 18 October 2026. Reports below preserve historical candidate evidence; the internal build numbers 0.1.13Ã¢â‚¬â€œ0.1.15 predate that public release and are distinct from the subsequent public v0.1.13 patch.
+v0.1.12 was published on 18 October 2026. Reports below preserve historical candidate evidence; the internal build numbers 0.1.13ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“0.1.15 predate that public release and are distinct from the subsequent public v0.1.13 patch.
 
 ## v0.1.13 qualification - 19 October 2026
 
@@ -109,7 +119,7 @@ Version manifests and changelog now identify v0.1.12. Previous reports below are
 
 The release metadata generator now requires an exact version/architecture match and its paired signature, rejects an older signature, and uses a UTC timestamp.
 
-Do not announce the candidate as publicly available until uploaded and final installer qualification is complete. Users of internal 0.1.13Ã¢â‚¬â€œ0.1.15 builds need a manual install because semantic-version updaters do not offer a lower version automatically. Keep the installed internal build until the public candidate is tested; do not uninstall to work around upgrade failures.
+Do not announce the candidate as publicly available until uploaded and final installer qualification is complete. Users of internal 0.1.13ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“0.1.15 builds need a manual install because semantic-version updaters do not offer a lower version automatically. Keep the installed internal build until the public candidate is tested; do not uninstall to work around upgrade failures.
 
 ### Final candidate artifact
 

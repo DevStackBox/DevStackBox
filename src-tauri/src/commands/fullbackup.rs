@@ -596,9 +596,13 @@ mod archive_tests {
             vec![("other/file", vec![])],
             vec![("www/file:stream", vec![])],
         ] { assert!(validate_archive(&mut archive(&entries)).is_err()); }
-        assert!(validate_archive_limits(&mut archive(&[("www/a", vec![1; 4]), ("www/b", vec![1; 4])]), 1, 100).is_err());
-        assert!(validate_archive_limits(&mut archive(&[("www/a", vec![1; 4]), ("www/b", vec![1; 4])]), 10, 7).is_err());
+        // A missing manifest must not make a broken count or size guard look correct.
         let manifest = br#"{"app_version":"test","created_at_secs":0,"contents":["config","www"]}"#.to_vec();
+        let entries = [("manifest.json", manifest.clone()), ("www/a", vec![1; 4]), ("www/b", vec![1; 4])];
+        let total = manifest.len() as u64 + 8;
+        assert!(validate_archive_limits(&mut archive(&entries), 3, total).is_ok());
+        assert_eq!(validate_archive_limits(&mut archive(&entries), 2, total).err().as_deref(), Some("Too many backup entries"));
+        assert_eq!(validate_archive_limits(&mut archive(&entries), 3, total - 1).err().as_deref(), Some("Backup exceeds restore size limit"));
         assert!(validate_archive(&mut archive(&[("manifest.json", manifest), ("www/index.php", b"test".to_vec())])).is_ok());
     }
     #[test]

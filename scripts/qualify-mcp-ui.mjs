@@ -14,7 +14,12 @@ copyFileSync('desktop.owner',join(dir,'desktop.owner'));
 const server=createServer().listen(0,'127.0.0.1');await once(server,'listening');
 const port=server.address().port;server.close();
 const env={...process.env,DEVSTACKBOX_DATA_DIR:join(dir,'profile'),WEBVIEW2_USER_DATA_FOLDER:join(dir,'wv'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port};
-const payload=process.argv[3];
+const recovery=process.argv.includes('--recovery');
+const payload=recovery ? undefined : process.argv[3];
+async function wait(f){
+ for(let i=0;i<100;i++){let v=await f();if(v)return v;await sleep(200)}
+ throw Error('Timed out: '+String(f).slice(0,120))
+}
 let db, sql, shutdown;
 if(payload){
  const base=join(dir,'mysql'),data=join(dir,'profile/mysql-data'),cfg=join(dir,'profile/config/my.cnf');
@@ -40,12 +45,10 @@ if(payload){
  shutdown=()=>{if(db.exitCode===null){sql('SELECT 1');execFileSync(join(base,'bin/mysqladmin.exe'),[...args,'shutdown'],opts)}};
  await wait(()=>{try{return sql('SELECT 1')==='1'}catch{return false}});
 }
+let stale;
+async function runSession(attempt) {
 const app=spawn(exe,[],{env,cwd:dir,stdio:'ignore'});
 let ws,client;
-async function wait(f){
- for(let i=0;i<100;i++){let v=await f();if(v)return v;await sleep(200)}
- throw Error('Timed out: '+String(f).slice(0,120))
-}
 try{
  const page=await wait(async()=>{try{return (await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(p=>p.type==='page'&&p.url.includes('tauri.localhost'))}catch{return null}});
  ws=new WebSocket(page.webSocketDebuggerUrl);await once(ws,'open');
@@ -70,6 +73,12 @@ try{
  await click('Set up a connection');
  const config=JSON.parse(await wait(()=>evaluate('document.querySelector("textarea")?.value'))).mcpServers.devstackbox;
  assert.equal(config.command.toLowerCase(),exe.toLowerCase());
+ if(stale){
+   assert.notDeepEqual(stale,config.args);
+   const old=spawn(exe,stale,{env,cwd:dir,windowsHide:true});
+   try {await wait(()=>old.exitCode!==null);assert.notEqual(old.exitCode,0);}
+   finally {if(old.exitCode===null) old.kill();}
+ }
  client=spawn(exe,config.args,{env,cwd:dir,windowsHide:true});
  const lines=createInterface({input:client.stdout})[Symbol.asyncIterator]();
  const send=(method,params,id)=>client.stdin.write(JSON.stringify({jsonrpc:'2.0',method,params,id})+'\n');
@@ -85,6 +94,36 @@ try{
  for(const key of ['stack','actions','runtimes']) await wait(()=>evaluate('Array.from(document.querySelectorAll("input")).some(i=>i.name==="'+key+'"&&(i.click(),true))'));
  await click('Allow selected access');
  await wait(()=>evaluate('!!document.querySelector("form p") && !document.querySelector("input[name=actions]")'));
+ if(recovery){
+   const request_id=rid(90);
+   const receipt=join(dir,'profile','mcp-receipts-v1',request_id);
+   const request=()=>send('tools/call',{name:'request_local_action',arguments:{
+     request_id,action:'register_project',target:'dsb-interrupted.test'
+   }},3);
+   if(!attempt){
+     request();
+     await click('Approve once');
+     await wait(()=>{try{return readFileSync(receipt,'utf8')==='started\n'}catch{return false}});
+     // The chosen action waits for the local folder picker before any site changes.
+     stale=config.args;
+     const stopped=once(app,'exit');
+     app.kill();
+     await stopped;
+     await wait(()=>client.exitCode!==null);
+     await sleep(1200);
+   }else{
+     assert.equal(readFileSync(receipt,'utf8'),'started\n');
+     request();
+     const denied=await response();
+     assert.equal(denied.isError,true);
+     assert.match(denied.content[0].text,/outcome unknown/);
+     assert.equal(readFileSync(receipt,'utf8'),'started\n');
+     assert.equal(await evaluate('!!document.querySelector("form h4")'),false);
+     await click('Disconnect');
+     console.log('PASS forced exit during approved folder selection, expired invitation, new grant required, incomplete action refused');
+   }
+   return;
+ }
  ask(3);await click('Decline');assert.equal((await response()).isError,true);
  ask(4);await click('Approve once');
  const result=await response();assert.equal(result.isError,false);assert.ok(JSON.parse(result.content[0].text).mysql.port);
@@ -134,3 +173,6 @@ try{
  await evaluate('location.hash="/settings/mcp"');
  await click('Disconnect');console.log('PASS embedded UI, stdio, permission denial, decline, approve once, second decline and disconnect');
 }finally{client?.stdin.end();ws?.close();app.kill();shutdown?.();}
+}
+await runSession(0);
+if (recovery) await runSession(1);
