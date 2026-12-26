@@ -9,9 +9,11 @@ Open **Services → PHP**. The Overview, Extensions, php.ini, Versions and Compo
 
 ## Composer
 
-In builds with a **Composer** tab, select **Check version** to verify the bundled package and default PHP. This does not change your system Composer installation.
+In the v0.1.23 preview, open **Services → PHP → Composer → Check version** to verify Composer 2.11.4 and the default PHP runtime. This leaves your system Composer unchanged. The v0.1.22 installer does not include this tab.
 
-Open **Projects → Project details → PHP & tools** for a saved project with a composer.json file. The project folder may be outside www. Save changes to the folder or PHP selection first.
+Open **Projects → Project details → PHP & tools** for a saved project with a composer.json file. The project folder may be outside www. Save changes to the folder or PHP selection first. Check **Working folder** against the directory containing `composer.json`. For Laravel this is usually the directory above `public`. **Default version** follows the app default. A branch marked **project selection** uses its own php.ini.
+
+Managed commands disable plugins and scripts. If a pinned configuration is missing, reapply the PHP version in Project details. For validation failures, open a new project terminal and check `php -v`, `php --ini` and `php -m` before editing the manifest.
 
 - **Validate** checks the manifest. **Check platform** compares the lockfile with the selected PHP and extensions.
 - **Audit** asks before sharing package information with advisory providers. It requires a lockfile.
@@ -43,7 +45,7 @@ If Apache cannot start because a project uses a removed PHP branch, open **Servi
 
 Choose **Set as default** for an installed, eligible branch and verify the **Default** badge. The short label such as 8.3 identifies the branch; the full label such as 8.3.36 identifies its patch. Reopen terminal sessions to pick up the global runtime.
 
-The global selection affects default websites and the terminal. A project pinned to an installed branch remains pinned. In **Projects → Manage project → PHP & tools**, select a runtime or **Use global default**. See the [project guide](../getting-started/projects).
+The default applies to sites that inherit it and new tabs opened from Terminal. New project terminals follow the saved project selection in v0.1.23. A project pinned to an installed branch remains pinned. In **Projects → Manage project → PHP & tools**, select a runtime or **Use global default**. See the [project guide](../getting-started/projects).
 
 ## Extensions
 

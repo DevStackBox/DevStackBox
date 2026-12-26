@@ -10,7 +10,13 @@
 
 [Run two PHP versions side by side on Windows](docs/getting-started/multiple-php-versions-windows.mdx). Verify each website in the browser and compare it with the global PHP command. [Watch the 21-second demo](https://www.devstackbox.com/community#two-php-versions).
 
-## Stack
+## v0.1.23 preview
+
+The table describes the release candidate. The [public download](https://www.devstackbox.com/download) follows GitHub Releases.
+
+- [Composer](docs/user-guide/php.mdx#composer) runs project tasks with the saved folder and PHP selection.
+- [Local MCP](docs/user-guide/settings.mdx#local-mcp) lets you share selected projects with a trusted AI client and review each proposed action.
+- Reopening DevStackBox brings the existing window forward. Choose whether to stop managed services or leave them running when you quit.
 
 | In the installer   | In the app (download)                        |
 | ------------------ | -------------------------------------------- |
@@ -18,6 +24,7 @@
 | Apache **2.4.72**     | -                                            |
 | MySQL **8.4.13.1 LTS**  | -                                            |
 | phpMyAdmin **5.2.3** | -                                            |
+| Composer **2.11.4** | - |
 
 DevStackBox bundles PHP 8.3. You can install additional branches in the app and choose the PHP version each local website uses.
 
@@ -43,7 +50,7 @@ Using an AI coding tool? Give it [DEVSTACKBOX.md](DEVSTACKBOX.md) for runtime di
 
 ## Project workspaces
 
-Connect existing folders, manage `.test` hosts and trusted HTTPS, and select an installed PHP version per website. Download extra runtimes in PHP Versions first. The terminal currently uses global PHP.
+Connect existing folders, manage `.test` hosts and trusted HTTPS, and select an installed PHP version per website. Download extra runtimes in PHP Versions first. In v0.1.23, **Open project terminal** uses the saved folder and PHP selection. Ordinary tabs use default PHP.
 
 See the [project guide](docs/getting-started/projects.mdx), [project roadmap](docs/roadmap.mdx), and [release validation](docs/RELEASE-VALIDATION.md). Framework installers, database linking and Git/SSH are future work. Frameworks will download on demand; AI integration is deferred.
 

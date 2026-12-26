@@ -88,7 +88,7 @@ The fallback order matches global PHP resolution in the verified source. Confirm
 
 - Services → PHP → Versions manages installed branches and the global selection. Keep full patch versions distinct from branch labels such as 8.3.
 - Projects → Manage project → PHP & tools selects a site's installed runtime. Its saved selection is not a live measurement of an HTTP request.
-- DevStackBox terminal sessions use global PHP and start in the default www folder. Change to the application repository explicitly. Reopen sessions after switching the global runtime.
+- Ordinary tabs use default PHP. In the v0.1.23 preview, Open project terminal starts in the saved project folder with its selected PHP. Change to the application repository explicitly. Reopen sessions after switching the global runtime.
 - External IDE terminals do not automatically inherit DevStackBox's PATH or PHPRC. Prefer a verified executable with an explicit -c ini argument.
 - For CLI work that must match a pinned website, resolve php/BRANCH/php.exe under the installation and config/php-runtimes/BRANCH/php.ini under user data, verify both files, then run the same version/ini/module checks. Do not switch every project's global PHP just to run one command.
 - Global ini edits are not automatically copied into pinned-runtime ini files. Verify required extensions against the runtime actually serving the failing task.
@@ -99,7 +99,9 @@ Run Laravel commands from the repository containing artisan, not from public. Af
 & $dsbPhp -c $dsbIni artisan --version
 ```
 
-Inspect how Composer is installed before invoking it: composer.bat can resolve a different php.exe through PATH. If using a verified composer.phar, invoke it with the selected PHP executable and ini. Do not assume Composer, Node.js, Git or framework dependencies are bundled. Follow the project's lockfiles and setup instructions; avoid composer update or destructive database migrations unless the task calls for them. PHP Interactive is a PHP REPL, not a PowerShell/CMD prompt.
+In the v0.1.23 preview, Local MCP requires manual pairing in Settings. Keep pairing JSON out of chat, logs and commits. Request only the needed permissions and respect declined actions. Check for partial changes before retrying interrupted writes. See https://www.devstackbox.com/docs/user-guide/settings#local-mcp and https://www.devstackbox.com/docs/user-guide/php#composer.
+
+Inspect how Composer is installed before invoking it: composer.bat can resolve a different php.exe through PATH. If using a verified composer.phar, invoke it with the selected PHP executable and ini. The v0.1.23 preview bundles Composer 2.11.4. Check DSB_COMPOSER_PHAR in a new project terminal. Check Node.js, Git and project dependencies separately. Follow the project's lockfiles and setup instructions; avoid composer update or destructive database migrations unless the task calls for them. PHP Interactive is a PHP REPL, not a PowerShell/CMD prompt.
 
 ## Connect and diagnose an application
 
