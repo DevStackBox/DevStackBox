@@ -1,5 +1,39 @@
 # Release validation history
 
+## v0.1.23 Composer and Local MCP candidate • 26 December 2026
+
+**Hold public distribution.** Application source 9b42d93, Windows x64. The later test and documentation edits do not change the packaged app.
+
+- Installer SHA-256 65E1877584639EC48207BD3B90B11707D0B762F3C14EEC40890D39F54ECEAA1D
+- Installed desktop SHA-256 09147F4332D06FADC5D7F24620B1622362028B1B6EAA0DF7E727FCF46DD2B428
+- npm run build:release, npm run finalize-release and node scripts/verify-updater-artifact.mjs passed. The extracted desktop matched after accounting for the NSIS bundle marker. All 4,880 packaged resources matched. The local Windows updater manifest references the verified signature. The installer lacks Windows Authenticode signing.
+- npm run check and npm run check:ci passed. The latter included two additional Composer context cases for 107 frontend tests. Coverage included 33 screens, nine non-route flows and 41 MDX documents. npm run test:packaging passed five and npm run test:php-cli passed one.
+- cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib passed 106. Ran scripts/test-database-workspace.ps1 twice, once with a synthetic ZIP containing a line-30 CREATE TABLE conflict. Both normally ignored tests passed on disposable MySQL profiles. Total across suites was 221, counting each test once.
+- npm audit and cargo-audit reported zero known vulnerabilities. The three Rust maintenance notices for zbus_names, zvariant and zvariant_derive do not occur in the locked Windows x64 normal dependency tree. These scans do not cover all bundled binaries.
+- scripts/qualify-php-candidates.py verified CLI, extensions, temporary files, Composer and Apache CGI on 8.2.37, 8.3.38, 8.4.29 and 8.5.14. Only PHP 8.3.38 ships. Composer 2.11.4 Check version and project Validate passed in the packaged UI with a pinned 8.3 profile. A missing pinned INI correctly blocked validation. A minimal INI without the required extensions returned a generic validation failure.
+- Installed Laravel 12.78.0 with bundled Composer into a disposable folder. Tested the extracted Apache and PHP over loopback HTTPS with a temporary configuration and private CA. Certificate verification passed, /dsb/health returned 200, tmpfile worked and /.env returned 404. Apache logged session-cache and IP server-name warnings. This does not exercise the Windows trust installation workflow.
+- Windows 11 Enterprise Evaluation VM. Uninstalled the earlier build, checked PATH removal and preserved files, installed v0.1.22 and created a separate 8.4.11 database. Ran the candidate with /S /UPDATE. Site, profile, phpMyAdmin customization, PATH and desktop digest passed. MySQL 8.4.13 returned the original binary row and CHECK TABLE OK on both test profiles. See phases.log direct-230513126 and probe-230817535. No VM checkpoints created.
+- Installed guest Settings > Local MCP opened and a disposable stdio client initialized and listed six tools. On the extracted package, scripts/qualify-mcp-ui.mjs --clients and --recovery passed including Codex tool discovery, Claude Code connection, scripted grant checks and interrupted folder approval. No model-driven write was requested.
+- scripts/qualify-backup.py completed the disposable phase matrix. scripts/qualify-backup-mid-import.py with --desktop verified cancellation and forced termination left partial data without automatic replay on restart. Restoring each recorded recovery archive returned the original state.
+- scripts/qualify-shutdown.py on the extracted package initially timed out during tray and dialog automation. Updated the test to wait for the refreshed hidden-window menu and actual dialog controls. Two successive reruns passed transaction refusal, duplicate Quit, Cancel, keep, stop, Apache identity checks, restart and committed byte comparisons. Local evidence is under review-artifacts/vm23/rc-*.log.
+
+### Bundled runtime triage, 26 December 2026
+
+Queried NVD CVE API 2.0 with isVulnerable and exact CPE names for apache:http_server:2.4.72, oracle:mysql:8.4.13, php:php:8.3.38, phpmyadmin:phpmyadmin:5.2.3 and composer:composer:2.11.4. Responses saved locally as vm23/nvd-*.json. Zero matches for Apache, MySQL and Composer cannot rule out missing coverage or affected transitive components. The PHP match CVE-2007-3205 assumes a one-argument parse_str call. Reflection on bundled PHP confirmed two arguments are mandatory.
+
+**Block publication for phpMyAdmin review.** The [upstream stable feed](https://www.phpmyadmin.net/home_page/version.json) returned 5.2.3. NVD matched seven advisories. The extracted installer excludes setup/ (CVE-2026-119428) and contains web-auth/webauthn-lib v3.3.12 (CVE-2026-119561 requires its absence). Recheck old files on upgrades. Five matches require resolution or documented applicability review.
+
+- [CVE-2026-119426](https://nvd.nist.gov/vuln/detail/CVE-2026-119426) concerns cross-site requests. Local-only Apache access alone does not resolve browser-originated risk.
+- [CVE-2026-119427](https://nvd.nist.gov/vuln/detail/CVE-2026-119427) and [CVE-2026-119562](https://nvd.nist.gov/vuln/detail/CVE-2026-119562) concern authenticated SQL operations.
+- [CVE-2026-119429](https://nvd.nist.gov/vuln/detail/CVE-2026-119429) concerns two-factor settings.
+- [CVE-2026-119563](https://nvd.nist.gov/vuln/detail/CVE-2026-119563) concerns stored cross-site scripting.
+
+These are version matches, not confirmed exploitation. Require a reviewed upstream fix or validated mitigation before shipping. Retest upgrade, login, database navigation and import/export on the replacement artifact.
+
+### Remaining qualification
+
+The public updater served v0.1.22 during this run. Direct installer upgrade does not qualify live updater delivery. Exact-hash clean installation, uninstall and interrupted installer recovery still need isolated testing. The previous assisted recovery applies only to the previous hash. No automatic recovery was established. Cross-account isolation and termination during MCP writes remain open. Complete bundled-runtime advisory review and confirm redistribution rights before public release. Do not infer approval from earlier candidate reports.
+
 ## v0.1.23 MCP dependency rebuild
 
 Installer SHA-256 C496FD132B65180907C45EDDF232FA148FCDF442521A0D349F0B5FDF995FD576. Earlier installer results below apply only to their original binaries.

@@ -13,12 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Updated Apache to 2.4.72, MySQL to 8.4.13.1 LTS, PHP to 8.3.38 and phpMyAdmin to 5.2.3. PHP 8.2, 8.4 and 8.5 remain optional downloads.
 - Reopening DevStackBox brings the existing window forward. The tray provides shortcuts to projects and service controls.
 - Improved shutdown handling for managed services and database operations. Back up your data before upgrading.
-- Bundled Composer for project tasks and removed debug symbols from the installer.
+- Bundled Composer 2.11.4 for project tasks. The Composer panel shows the working folder and whether PHP follows the default or uses a project-specific version.
+- Removed debug symbols from the installer.
 - Included the Microsoft Visual C++ x64 runtime so Apache and PHP can start on a clean Windows installation.
+- Added optional Local MCP for AI clients. Pair each session in Settings > Local MCP, select what to share and review each action before it runs.
 
-- Added optional local MCP for AI clients. Pair each session in Settings, select what to share and review each action before it runs.
-
-**Installer SHA-256:** `C496FD132B65180907C45EDDF232FA148FCDF442521A0D349F0B5FDF995FD576`
+**Installer SHA-256:** `65E1877584639EC48207BD3B90B11707D0B762F3C14EEC40890D39F54ECEAA1D`
 
 ## [0.1.22] - 2026-10-29
 

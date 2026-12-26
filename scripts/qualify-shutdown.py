@@ -111,8 +111,7 @@ def run(root, runtimes, executable):
 
     def dialog(choice, remember=False, expected=None):
         hwnd = wait(lambda: find("#32770"))
-        time.sleep(.3)
-        controls = windows(app.pid, hwnd)
+        controls = wait(lambda: windows(app.pid, hwnd))
         print("Dialog", [text for _, _, text, _ in controls if text], flush=True)
         if expected:
             assert any(expected in text for _, _, text, _ in controls)
@@ -177,6 +176,16 @@ def run(root, runtimes, executable):
             handle = user.SendMessageW(menu, 0x1E1, 0, 0)  # MN_GETHMENU
             index = user.GetMenuItemCount(handle) - 1
             label = ctypes.create_unicode_buffer(128)
+            # Hide and initial service detection replace the popup. Wait for
+            # both changes before recording a command ID from the current menu.
+            labels = []
+            for pos in range(index + 1):
+                user.GetMenuStringW(handle, pos, label, 128, 0x400)
+                labels.append(label.value)
+            if labels[:1] != ["Open DevStackBox"] or "Stop MySQL" not in labels:
+                user.PostMessageW(tray, 0x1F, 0, 0)
+                wait(lambda: not find("#32768"))
+                return None
             if index >= 0 and user.GetMenuStringW(handle, index, label, 128, 0x400):
                 return handle, index, label
             return None

@@ -1,7 +1,10 @@
 import en from "../../locales/en.json";
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: string) => key.split(".").reduce((value: any, part) => value?.[part], en) ?? fallback ?? key,
+    t: (key: string, fallback?: string, params?: { branch?: string }) => {
+      const value = key.split(".").reduce((v: any, part) => v?.[part], en) ?? fallback ?? key;
+      return params?.branch ? value.replace("{{branch}}", params.branch) : value;
+    },
   }),
 }));
 import { act } from "react";
@@ -75,6 +78,24 @@ async function render() {
 }
 
 describe("project details", () => {
+  it.each([[null, "Default version"], ["8.5", "8.5 · project selection"]])(
+    "shows the saved Composer folder and PHP context (%s) without running Composer",
+    async (php_version, expected) => {
+      mocks.invoke.mockImplementation(async (command: string) => {
+        if (command === "list_vhosts") return [{ ...site, php_version }];
+        if (command === "get_php_versions") return [];
+        return health;
+      });
+      const view = await render();
+      try {
+        const panel = Array.from(view.host.querySelectorAll("dl")).find(dl => dl.textContent?.includes("Working folder"));
+        expect(Array.from(panel!.querySelectorAll("dd"), node => node.textContent)).toEqual([site.project_root, expected]);
+        expect(mocks.invoke.mock.calls.map(([command]) => command)).not.toContain("run_composer");
+      } finally {
+        await view.dispose();
+      }
+    },
+  );
   it("validates Composer only on request using the saved project ID", async () => {
     mocks.invoke.mockImplementation(async (command: string) => {
       if (command === "list_vhosts") return [site];
