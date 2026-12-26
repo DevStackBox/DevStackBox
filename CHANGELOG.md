@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Local MCP remains disabled in this candidate.
 
+**Installer SHA-256:** `4E20C624766809AFF8C023D26F3E6E214542CFB3F514F50DA3953E4CB05F44FD`
+
 ## [0.1.22] - 2026-10-29
 
 ### Changed

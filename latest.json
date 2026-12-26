@@ -1,11 +1,11 @@
 {
-  "version": "0.1.22",
-  "notes": "### Changed\r\n\r\n- Bundle PHP **8.3.36-1** with verified `.devstackbox-release.json` so fresh installs match the Windows package revision feed and avoid spurious bundled update prompts.\r\n\r\n### Fixed\r\n\r\n- Improve stopped-status, secondary-text, disabled-control and switch contrast in light and dark themes.\r\n- Share stable PHP/configuration reads across tabs, deduplicate concurrent calls and invalidate affected data after changes. Explicit Refresh/Reload bypass cached reads; live service, database and log checks remain active.",
-  "pub_date": "2026-10-29T07:14:01.667Z",
+  "version": "0.1.23",
+  "notes": "### Changed\n\n- Updated Apache to 2.4.72, MySQL to 8.4.13.1 LTS, PHP to 8.3.38 and phpMyAdmin to 5.2.3. PHP 8.2, 8.4 and 8.5 remain optional downloads.\n- Reopening DevStackBox brings the existing window forward. The tray provides shortcuts to projects and service controls.\n- Improved shutdown handling for managed services and database operations. Back up your data before upgrading.\n- Bundled Composer for project tasks and removed debug symbols from the installer.\n\nLocal MCP remains disabled in this candidate.",
+  "pub_date": "2026-12-26T13:09:18.909Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRMTM4U1RGRFJNV3F0cjMxdUloQUdBaFlaTHJwRW9DQVB1dnc2d2d2WHhUYmNab0kzUi82OS9BN1p5OThLUGhzckNqRTFha0U0Wnk3amdKY2VVYzN3M0IrcnZ5QzcyMWd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkzMjU3OTY4CWZpbGU6RGV2U3RhY2tCb3hfMC4xLjIyX3g2NC1zZXR1cC5leGUKd0tCcUJzVlhCK2Fzck5mRVVvdlRNbSt3YmNhOEZiZFlSLytnMkVZZytYSnNXRHJtUVpEVFlUQUhOMlVqTjZ4QUVPT1hHRFZ0a3diYlo3dFNsYy9ZQWc9PQo=",
-      "url": "https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.22/DevStackBox_0.1.22_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRMTM4U1RGRFJNV2lnT1ZXZHgvbmo1Ty83Qld0WS83V0gyb2xCY1YwckRRb3AyNFJ3Z2Vab2RUZ3JjZi9GZjNMWHN6RlBIOC9NMjdKeU9GQWhkSXlaMWdMNldqT1FGK2c4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjkwNTQ0CWZpbGU6RGV2U3RhY2tCb3hfMC4xLjIzX3g2NC1zZXR1cC5leGUKdGpFNUFqYXNGc1RFeURKenBkRnpkeVlWYjU0RUVCdDIzNUd1ZjU3N2tHbmtlYkNPdXhNNE9nODlrRnBYSVljUCt0Z1VRR045S2hMQVhpalZlZmd5QWc9PQo=",
+      "url": "https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.23/DevStackBox_0.1.23_x64-setup.exe"
     }
   }
 }

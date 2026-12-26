@@ -1,5 +1,39 @@
 # Release validation history
 
+## v0.1.23 local candidate — 26 December 2026
+
+**Hold public distribution.** Tested on Windows x64 with disposable profiles and loopback ports. The installed working environment was left running. No public release, website deployment or signing credential changes.
+
+### Candidate identity
+
+- Installer source ce6f654. The helper used the same Rust and embedded configuration sources.
+- DevStackBox_0.1.23_x64-setup.exe, 114683078 bytes. SHA-256 4E20C624766809AFF8C023D26F3E6E214542CFB3F514F50DA3953E4CB05F44FD.
+- Packaged desktop SHA-256 036345C843DF9036F8C88452BB62947C70D8F64EA235B3AFEFB3BFA92BAC01EF. The only difference from the build executable was the NSIS type marker.
+- Backup helper SHA-256 E26834883DFB0D9BA3A62281CEABC313BA926ED88B90940FA78FDEE5F90B62F3.
+- npm run build:release and npm run finalize-release passed. Verified both updater signatures and matching local manifests, notes and checksum. Windows Authenticode status was NotSigned.
+- Verified the prior v0.1.22 installer with node scripts/verify-updater-artifact.mjs and retained it locally. Extracted both signed installer payloads with 7-Zip. Compared 4880 candidate resources against build inputs, checked absence of PDB files and confirmed only PHP 8.3 is bundled.
+
+### Completed checks
+
+- npm run check:ci passed 105 tests, TypeScript, 33 screens, nine additional flows and 41 documentation pages. npm run test:packaging passed five tests.
+- cargo test --locked --manifest-path src-tauri/Cargo.toml --lib passed 105. Ran both ignored database tests separately using scripts/test-database-workspace.ps1 with and without -SqlZip. Both passed.
+- python scripts/qualify-php-candidates.py passed CLI, temporary files, extensions, Composer and Apache CGI for 8.2.37, 8.3.38, 8.4.29 and 8.5.14. Node scripts/test-apache-overrides.mjs passed with and without --legacy. Extracted phpMyAdmin rendered its login page over isolated Apache CGI with HTTP 200. Fresh and preserved v0.1.22 configurations passed login, authenticated reload and logout on private test ports. No cookie-key warning appeared.
+- PowerShell scripts/test-php-path.ps1, scripts/test-upgrade-stop.ps1 and scripts/test-nsis-upgrade-stop.ps1 passed. These exercise PATH logic and compiled setup guards, including locked payloads and www preservation.
+- Ran scripts/test-tray-window.py and scripts/qualify-shutdown.py against the release build and extracted executable. The final shutdown test initially failed to read the native menu. The isolated rerun waited for a readable label and retried opening a dismissed menu (rc23-final-quit3.log). Repeated launch, tray activation, cancel, keep, stop, transaction refusal and exact committed data after restart passed.
+- Initialized a disposable database using the previous payload. Stopped it, copied its closed data directory, opened the original test data with the new MySQL, restarted and checked exact binary values and CHECK TABLE. Reopened the untouched cold copy with the previous MySQL. All checks passed.
+- cargo build --locked --release --manifest-path src-tauri/Cargo.toml --example backup_qualification followed by python scripts/qualify-backup.py passed. Eight rejection fixtures preserved file and database snapshots. Nine phases exercised cancellation, forced termination and blocked service stops and Quit. Cancellation at the final website phase completed the restore. This is not a rollback guarantee.
+- python scripts/qualify-backup-mid-import.py review-artifacts/backup-qualification-1798289910 --desktop passed delayed cancellation and forced termination. Both left partial data unchanged through repeated restarts. Both recorded recovery ZIPs restored the original file and database.
+- Website npm test passed six tests. Lint, production build and HTTP smoke checks passed across 54 routes. The website changes remain local.
+- Local evidence is under review-artifacts/rc23-*.log, rc23-refresh and backup-qualification-1798289910. The initial failed runs are retained. See rc23-final-rust, rc23-final-backup, rc23-final-mid, rc23-final-verify, rc23-final-auth-db and rc23-profile-build logs. The mid-import driver copied the final extracted desktop executable.
+
+### Outstanding release checks
+
+- Run the [installer checklist](getting-started/local-install-test.md) on disposable Windows systems. Full clean setup, second account, upgrade, interrupted upgrade, OS rollback, uninstall, real Laravel HTTPS and end-to-end updater acceptance remain open. Hyper-V inventory was inaccessible and Windows Sandbox was unavailable here.
+- npm audit reported zero findings. cargo-audit reported zero vulnerability entries and 11 warnings. A locked Windows normal dependency tree included five flagged crates. Review anyhow and tokio soundness notices, pin-project-lite withdrawal and unmaintained serial and pin-utils before freezing the final build. No direct AsyncFd or downcast_mut call was found in application Rust sources. Transitive exposure remains unverified.
+- The former phpMyAdmin shared default is discarded. Managed profiles store a random cookie key outside the web root. Custom keys are preserved. With a custom temporary directory or unavailable storage, phpMyAdmin may display its per-session fallback warning.
+- Local MCP remains disabled. Editor identity and durable replay protection are unqualified.
+
+
 ## v0.1.19 qualification - 26 October 2026
 
 - Final installer: `src-tauri/target/release/bundle/nsis/DevStackBox_0.1.19_x64-setup.exe`. SHA-256: `0ACA257FDFDBD60EDEB6A0196D90048EDB1D3CC83E1FFCF6E1F1599CF5A916DC`. Updater signatures verified (`build:release`, `finalize-release`).

@@ -163,12 +163,25 @@ def run(root, runtimes, executable):
         user.PostMessageW(main, 0x10, 0, 0)
         wait(lambda: not user.IsWindowVisible(main))
         tray = find("tray_icon_app")
-        user.PostMessageW(tray, 6002, 0, 0x205)
-        menu = wait(lambda: find("#32768"))
-        handle = user.SendMessageW(menu, 0x1E1, 0, 0)  # MN_GETHMENU
-        index = user.GetMenuItemCount(handle) - 1
-        label = ctypes.create_unicode_buffer(128)
-        user.GetMenuStringW(handle, index, label, 128, 0x400)
+        # Windows can create the popup before its command labels are readable.
+        last_open = 0.0
+
+        def last_menu_command():
+            nonlocal last_open
+            menu = find("#32768")
+            if not menu:
+                if time.monotonic() - last_open > 2:
+                    assert user.PostMessageW(tray, 6002, 0, 0x205)
+                    last_open = time.monotonic()
+                return None
+            handle = user.SendMessageW(menu, 0x1E1, 0, 0)  # MN_GETHMENU
+            index = user.GetMenuItemCount(handle) - 1
+            label = ctypes.create_unicode_buffer(128)
+            if index >= 0 and user.GetMenuStringW(handle, index, label, 128, 0x400):
+                return handle, index, label
+            return None
+
+        handle, index, label = wait(last_menu_command)
         assert "Quit DevStackBox" in label.value, label.value
         quit_id = user.GetMenuItemID(handle, index)
         user.PostMessageW(tray, 0x1F, 0, 0)
