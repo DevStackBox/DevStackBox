@@ -39,9 +39,31 @@ def destination_snapshot():
  return trees
 def run(mode,phase='',action='',archive=''):
  env=os.environ.copy();env.update(DEVSTACKBOX_DATA_DIR=str(profile),QUAL_MODE=mode,QUAL_PHASE=phase,QUAL_ACTION=action,QUAL_ARCHIVE=str(archive))
- for n in ['result.json','phase-reached']:
+ for n in ['result.json','phase-reached','quit-refused']:
   (profile/n).unlink(missing_ok=True)
- r=subprocess.run([str(exe)],env=env,capture_output=True,text=True,creationflags=flags,timeout=120)
+ with subprocess.Popen([str(exe)],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,creationflags=flags) as child:
+  try:
+   if action=='services':
+    import runpy
+    ui=runpy.run_path(str(repo/'scripts/qualify-shutdown.py'))
+    windows=ui['windows']
+    deadline=time.monotonic()+100
+    while child.poll() is None and time.monotonic()<deadline:
+     for hwnd,cls,_,_ in windows(child.pid):
+      if cls!='#32770':continue
+      controls=windows(child.pid,hwnd)
+      if not any('Wait for it to finish before quitting.' in t for _,_,t,_ in controls):continue
+      button=next(h for h,c,t,_ in controls if c=='Button' and t=='OK')
+      assert ui['user'].PostMessageW(button,0xF5,0,0)
+      ui['wait'](lambda:not ui['user'].IsWindow(hwnd))
+      (profile/'quit-refused').write_text(str(child.pid))
+      break
+     if (profile/'quit-refused').exists():break
+     time.sleep(.1)
+   stdout,stderr=child.communicate(timeout=120)
+   r=subprocess.CompletedProcess(child.args,child.returncode,stdout,stderr)
+  finally:
+   if child.poll() is None:child.kill()
  name=f'{len(results):03}-{mode}-{phase}-{action}'
  (root/(name+'.log')).write_text(r.stdout+'\n'+r.stderr)
  result=json.loads((profile/'result.json').read_text()) if (profile/'result.json').exists() else None

@@ -45,15 +45,25 @@ fn main() {
             if action == "services" {
                 assert!(database_workspace::has_active_database_operation());
                 let guarded_handle = guarded_handle.clone();
+                let observed = std::path::Path::new(&profile2).join("quit-refused");
                 // Separate thread avoids nesting the event loop/runtime.
                 std::thread::spawn(move || {
                     tauri::async_runtime::block_on(async {
                         assert!(apache::stop_apache().await.is_err());
                         assert!(mysql::stop_mysql().await.is_err());
-                        assert!(devstackbox_lib::commands::tray::quit_app(guarded_handle)
-                            .await
-                            .is_err());
                         println!("SERVICE_STOPS_REJECTED");
+                        // Quit is asynchronous. Hold the operation until the driver
+                        // verifies the refusal dialog owned by this process.
+                        devstackbox_lib::commands::tray::quit_app(guarded_handle)
+                            .await
+                            .unwrap();
+                        for _ in 0..300 {
+                            if observed.is_file() {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                        assert!(observed.is_file(), "Quit refusal was not observed");
                         println!("APPLICATION_QUIT_REJECTED");
                     })
                 })
