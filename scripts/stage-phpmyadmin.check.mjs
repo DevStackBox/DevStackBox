@@ -73,3 +73,21 @@ test("phpMyAdmin uses session keys and preserves custom login settings", { skip:
     if ($cfg['blowfish_secret'] !== $custom || $cfg['Servers'][1]['port'] !== 3399) exit(2);`;
   execFileSync(fileURLToPath(php), ["-n", "-r", probe], { cwd: fileURLToPath(new URL("../", import.meta.url)) });
 });
+
+test("managed cookie keys persist only within one Windows profile", { skip: process.platform !== "win32" }, () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "dsb-cookie-"));
+  const read = user => {
+    const profile = path.join(base, user, "devstackbox");
+    for (const dir of ["tmp", "phpmyadmin"]) fs.mkdirSync(path.join(profile, dir), { recursive: true });
+    return execFileSync(fileURLToPath(new URL("../php/8.3/php.exe", import.meta.url)),
+      ["-n", "-d", "sys_temp_dir=" + path.join(profile, "tmp"), "-r",
+       `$_COOKIE=[]; require 'config/phpmyadmin-theme.inc.php'; echo hash('sha256', $cfg['blowfish_secret']);`],
+      { cwd: fileURLToPath(new URL("../", import.meta.url)), encoding: "utf8" });
+  };
+  try {
+    const first = read("one");
+    assert.equal(first, read("one"));
+    assert.notEqual(first, read("two"));
+    assert.equal(fs.statSync(path.join(base, "one/devstackbox/phpmyadmin/cookie.key")).size, 32);
+  } finally { fs.rmSync(base, { recursive: true }); }
+});
