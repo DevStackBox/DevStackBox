@@ -84,7 +84,7 @@ npm run tauri:build
 
 Produces:
 
-- `src-tauri/target/release/bundle/nsis/DevStackBox_0.1.22_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/DevStackBox_0.1.23_x64-setup.exe`
 
 **Pre-build check:**
 
@@ -335,9 +335,9 @@ const { t } = useTranslation();
 
 Version must be identical in all three files. Change all three at once:
 
-1. `package.json` - `"version": "0.1.22"`
-2. `src-tauri/Cargo.toml` - `version = "0.1.22"`
-3. `src-tauri/tauri.conf.json` - `"version": "0.1.22"`
+1. `package.json` - `"version": "0.1.23"`
+2. `src-tauri/Cargo.toml` - `version = "0.1.23"`
+3. `src-tauri/tauri.conf.json` - `"version": "0.1.23"`
 
 Rule: Version must be clean semver only: `X.Y.Z` - no hyphens, no letters (MSI requirement).
 

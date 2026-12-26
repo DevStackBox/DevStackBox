@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -58,4 +59,17 @@ test("staging preserves source and bytes, replaces stale generated files, and fa
     assert.throws(() => stagePhpMyAdmin(repo), /Unexpected theme/);
     verifyStage(path.join(repo, "packaging/phpmyadmin-runtime"));
   } finally { fs.rmSync(repo, { recursive: true }); }
+});
+
+test("phpMyAdmin uses session keys and preserves custom login settings", { skip: process.platform !== "win32" }, () => {
+  const php = new URL("../php/8.3/php.exe", import.meta.url);
+  const probe = `$_COOKIE = [];
+    require 'config/phpmyadmin.config.inc.php';
+    if ($cfg['blowfish_secret'] !== '') exit(1);
+    $cfg['Servers'][1]['port'] = 3399;
+    $custom = random_bytes(32);
+    $cfg['blowfish_secret'] = $custom;
+    require 'config/phpmyadmin-theme.inc.php';
+    if ($cfg['blowfish_secret'] !== $custom || $cfg['Servers'][1]['port'] !== 3399) exit(2);`;
+  execFileSync(fileURLToPath(php), ["-n", "-r", probe], { cwd: fileURLToPath(new URL("../", import.meta.url)) });
 });

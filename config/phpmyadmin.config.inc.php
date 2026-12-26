@@ -21,7 +21,8 @@ $cfg['SaveDir'] = './save';
 $cfg['TempDir'] = './tmp';
 
 // Security settings
-$cfg['blowfish_secret'] = 'nYSd6wlCE7kRo3kX5o4gAZ03zEWpiaLK';
+// Let phpMyAdmin generate a random key per session.
+$cfg['blowfish_secret'] = '';
 $cfg['DefaultLang'] = 'en';
 $cfg['ServerDefault'] = 1;
 
