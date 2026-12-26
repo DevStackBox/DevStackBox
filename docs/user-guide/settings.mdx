@@ -5,10 +5,13 @@ description: "Configure startup, language, appearance and updates, and find supp
 
 # Settings, tray and About
 
-## Local MCP preview
+## Local MCP
 
-In builds with **Settings → Local MCP**, choose **Set up a connection**. Copy the one-time JSON into a trusted local client that supports stdio MCP servers. Keep DevStackBox open. Start the client and return to Settings within two minutes. Match the last eight characters of the invitation and approve only the permissions you need. Decline unexpected connections. A helper process ID cannot verify the identity of an editor.
+In **Settings → Local MCP**, choose **Set up a connection**. Copy the one-time JSON into a trusted local client that supports stdio MCP servers. Keep DevStackBox open. Start the client and return to Settings within two minutes. Match the last eight characters of the invitation and approve only the permissions you need. Decline unexpected connections. A helper process ID cannot verify the identity of an editor.
 
+- Access starts off. Use a trusted client and pair each new session yourself. No remote server or persistent permission is required.
+- **Allow action requests** lets the client propose an operation. Check the target and value, then choose **Approve once** or **Decline** within 60 seconds. Changing services may interrupt work. Composer and live checks can execute project code. A schema request shares table names and statistics. Disconnecting cannot undo an approved operation.
+- Clients calling request_local_action must generate a unique request_id of 32 lowercase hexadecimal characters and reuse it for retries. DevStackBox records the ID and outcome under mcp-receipts-v1 in the local profile. A repeated ID cannot run again while the receipt exists. If the outcome is unknown, inspect the affected service, project or database before deciding whether another action is needed. Never retry automatically.
 - **Apache and MySQL status** shares cached running states and their age. An unknown value means no reliable observation is available.
 - Select projects to share their IDs, hostnames, enabled states, HTTPS configuration and whether the web folder exists. Health checks do not request a page. Paths, credentials and database contents stay private. Your client may send shared data to its AI provider.
 - Choose **Disconnect** or **Disconnect all** to revoke access. Each connection ends after an hour at most. Remove expired entries from your client and generate a new configuration to reconnect.

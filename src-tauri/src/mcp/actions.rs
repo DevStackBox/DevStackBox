@@ -39,7 +39,7 @@ const WORKFLOWS: &[&str] = &[
 ];
 
 pub(super) fn schema() -> Value {
-    json!({"name":"request_local_action","description":"Requires Local MCP action permission and one-time approval in Settings within 60s. target: apache/mysql for start/stop/restart, apache/mysql/php for log_summary, shared project ID for live_check/project_php/composer, PHP branch (8.2-8.5) for extensions/extension_on/extension_off/download_php, database name for database_schema/create_database/backup_database. No target for ports/apache_config/php_limits/apply_import_limits. register_project target is a new .test hostname, local user selects a folder. project_https target is a shared project ID to enable HTTPS. value: branch or default for project_php, validate/platform/install for composer, extension name for extension_on/off. open_workflow target: projects, https, php_ini, database_users, import, export or restore. Opens a local form only, user must finish it.","inputSchema":{"type":"object","properties":{"action":{"type":"string","enum":ACTIONS},"target":{"type":"string","maxLength":128},"value":{"type":"string","maxLength":64}},"required":["action"],"additionalProperties":false}})
+    json!({"name":"request_local_action","description":"Supply a unique request_id (32 lowercase hex digits) per intended action. Reuse it on retries. Never retry uncertain outcomes automatically. Requires Local MCP action permission and one-time approval in Settings within 60s. target: apache/mysql for start/stop/restart, apache/mysql/php for log_summary, shared project ID for live_check/project_php/composer, PHP branch (8.2-8.5) for extensions/extension_on/extension_off/download_php, database name for database_schema/create_database/backup_database. No target for ports/apache_config/php_limits/apply_import_limits. register_project target is a new .test hostname, local user selects a folder. project_https target is a shared project ID to enable HTTPS. value: branch or default for project_php, validate/platform/install for composer, extension name for extension_on/off. open_workflow target: projects, https, php_ini, database_users, import, export or restore. Opens a local form only, user must finish it.","inputSchema":{"type":"object","properties":{"request_id":{"type":"string","pattern":"^[0-9a-f]{32}$"},"action":{"type":"string","enum":ACTIONS},"target":{"type":"string","maxLength":128},"value":{"type":"string","maxLength":64}},"required":["action","request_id"],"additionalProperties":false}})
 }
 pub(super) fn matches_request(m: &Value) -> bool {
     m["jsonrpc"] == "2.0"
@@ -51,6 +51,7 @@ pub(super) fn matches_request(m: &Value) -> bool {
 #[derive(serde::Deserialize, serde::Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct Proposal {
+    request_id: String,
     action: String,
     #[serde(default)]
     target: String,
@@ -67,7 +68,12 @@ impl Proposal {
             self.target.as_str(),
             self.value.as_str(),
         );
-        if !g.actions
+        if self.request_id.len() != 32
+            || !self
+                .request_id
+                .bytes()
+                .all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
+            || !g.actions
             || t.len() > 128
             || v.len() > 64
             || !t
@@ -142,6 +148,42 @@ impl Proposal {
         ok.then_some(Value::Null)
     }
 }
+// Only local approval can create a receipt. Never persist the invitation,
+// arguments, result data or credentials. An unfinished receipt blocks replay.
+fn receipts() -> std::path::PathBuf {
+    crate::utils::paths::user_data_path().join("mcp-receipts-v1")
+}
+
+fn reserve(dir: &std::path::Path, p: &Proposal) -> io::Result<std::fs::File> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dir.join(&p.request_id))?;
+    f.write_all(b"started\n")?;
+    f.sync_all()?;
+    Ok(f)
+}
+
+fn previous(dir: &std::path::Path, p: &Proposal) -> Option<&'static str> {
+    use std::io::Read;
+    let mut bytes = [0; 32];
+    match std::fs::File::open(dir.join(&p.request_id)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
+        Ok(mut f) => {
+            let count = f.read(&mut bytes).unwrap_or(0);
+            match &bytes[..count] {
+                b"started\ncompleted\n" => return Some("Request ID already completed. No action repeated."),
+                b"started\nfailed\n" => return Some("Request ID already failed. Check for partial changes before doing anything else."),
+                _ => (),
+            }
+        }
+        _ => (),
+    }
+    Some("Request ID in use or outcome unknown. Check DevStackBox. Do not retry automatically.")
+}
+
 pub(super) struct Pending {
     pub(super) preview: Value,
     deadline: Instant,
@@ -173,6 +215,9 @@ pub(super) async fn request(id: &str, msg: &Value, app: Option<&tauri::AppHandle
         let Some(site) = s.grant.as_ref().and_then(|g| p.validate(g)) else {
             return denied();
         };
+        if let Some(reason) = previous(&receipts(), &p) {
+            return response(true, json!(reason));
+        }
         let preview = json!({"token":token,"action":p.action,"target":p.target,"value":p.value,"hostname":site["domain"],"folder":site["project_root"]});
         s.pending = Some(Pending {
             preview,
@@ -231,7 +276,19 @@ pub async fn mcp_decide(
         s.pending.take().ok_or("Request unavailable")?
     };
     let _ = app.emit("mcp-changed", ());
+    use std::io::Write;
+    let mut receipt = reserve(&receipts(), &pending.proposal)
+        .map_err(|_| "Duplicate request or receipt storage unavailable. No action started.")?;
     let result = execute(&app, pending.proposal, pending.site).await;
+    let status: &[u8] = if result.is_ok() {
+        b"completed\n"
+    } else {
+        b"failed\n"
+    };
+    receipt
+        .write_all(status)
+        .and_then(|_| receipt.sync_all())
+        .map_err(|_| "Could not record outcome. Check DevStackBox before continuing.")?;
     let reply = match &result {
         Ok(v) if v.to_string().len() < 24000 => v.clone(),
         Ok(_) => json!({"error":"Result too large. Review in DevStackBox."}),
@@ -245,6 +302,7 @@ async fn execute(app: &tauri::AppHandle, p: Proposal, site: Value) -> Result<Val
         action,
         target: t,
         value: v,
+        ..
     } = p;
     match action.as_str() {
         "start" | "stop" | "restart" => {
@@ -381,6 +439,28 @@ async fn execute(app: &tauri::AppHandle, p: Proposal, site: Value) -> Result<Val
 mod tests {
     use super::*;
     #[test]
+    fn duplicate_actions_remain_blocked_across_reopen() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(random_id().unwrap());
+        let p = Proposal {
+            request_id: "a".repeat(32),
+            action: "stop".into(),
+            target: "mysql".into(),
+            value: String::new(),
+        };
+        assert!(previous(&dir, &p).is_none());
+        let mut f = reserve(&dir, &p).unwrap();
+        assert!(reserve(&dir, &p).is_err());
+        assert!(previous(&dir, &p).unwrap().contains("unknown"));
+        f.write_all(b"completed\n").unwrap();
+        drop(f);
+        assert!(previous(&dir, &p).unwrap().contains("completed"));
+        assert!(reserve(&dir, &p).is_err());
+        std::fs::remove_file(dir.join(&p.request_id)).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
     fn scoped_actions() {
         let mut g = Grant {
             actions: false,
@@ -390,6 +470,7 @@ mod tests {
         };
         let allowed = |g: &Grant, a: &str, t: &str, v: &str| {
             Proposal {
+                request_id: "a".repeat(32),
                 action: a.into(),
                 target: t.into(),
                 value: v.into(),
@@ -399,6 +480,15 @@ mod tests {
         };
         assert!(!allowed(&g, "stop", "mysql", ""));
         g.actions = true;
+        for invalid in ["", "../escape", &"A".repeat(32), &"a".repeat(33)] {
+            let p = Proposal {
+                request_id: invalid.into(),
+                action: "stop".into(),
+                target: "mysql".into(),
+                value: String::new(),
+            };
+            assert!(p.validate(&g).is_none());
+        }
         assert!(allowed(&g, "stop", "mysql", ""));
         assert!(allowed(&g, "database_schema", "shop", ""));
         assert!(!allowed(&g, "database_schema", "MySQL", ""));

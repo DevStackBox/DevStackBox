@@ -5,8 +5,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     #[cfg(windows)]
     if args.get(1).map(String::as_str) == Some("--mcp-stdio") {
-        // A stale client configuration must not reach the pipe code at all
-        // while Local MCP is withheld from the release.
+        // A relay must never launch a second desktop instance.
         std::process::exit(if devstackbox_lib::mcp::RELEASE_ENABLED {
             devstackbox_lib::mcp::relay(args.get(2))
         } else {

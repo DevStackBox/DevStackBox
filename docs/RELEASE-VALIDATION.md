@@ -4,7 +4,16 @@
 
 **Hold public distribution.** Tested on Windows x64 with disposable profiles and loopback ports. The installed working environment was left running. No public release, website deployment or signing credential changes.
 
-### Replacement installer from 1171586
+### Attended MCP installer
+
+- DevStackBox_0.1.23_x64-setup.exe, 133378773 bytes. SHA-256 AF184FF7B12E5CF4D50B9E32BA6161751E5AF81941857C5EF05F413BE98CCA1F. Extracted desktop SHA-256 E3D30789B464785A68907B1A4330546EE37AD2BC4546BCEECFF7EF56A9367E7F.
+- npm run build:release, npm run finalize-release and node scripts/verify-updater-artifact.mjs passed. All 4880 extracted resources matched the build inputs. Updater signatures verified. No Windows Authenticode signature.
+- npm run check:ci passed 105 tests. cargo test --locked --manifest-path src-tauri/Cargo.toml --lib passed 106. Both ignored database tests passed separately via scripts/test-database-workspace.ps1 with and without -SqlZip. Existing-table error 1050 preserved the existing row.
+- python scripts/qualify-mcp-clients.py checked debug discovery. From the candidate worktree ran node scripts/qualify-mcp-ui.mjs ../vm23/mcp-payload/devstackbox.exe ../vm23/mcp-payload --clients. Codex discovered all six tools and Claude Code connected. A scripted client exercised approval, denial, duplicate rejection, disconnect, PHP changes, database creation, schema, backup, service stop and workflow handoff. Logs are in the local vm23 folder. No live model requests.
+- Windows 11 Enterprise Evaluation, Hyper-V. The launcher checked the candidate SHA-256 before setup and the installed desktop digest after setup. Clean /S passed without a preinstalled runtime. Setup registered PATH, installed runtime 14.52.37025.0 and returned Apache 2.4.72 and PHP 8.3.38. On a separate checkpoint /S /UPDATE from v0.1.22 preserved the site, profile marker, phpMyAdmin customization and MySQL row 00DEADBEEF01. CHECK TABLE returned OK on 8.4.13. Uninstall /S removed the desktop executable and PATH entry, retaining the site, profile marker and InnoDB table file. See vm23/phases.log fresh-204639783, upgrade-204917804 and uninstall-205103320.
+- Each session requires manual pairing. The helper PID does not authenticate an editor. Local approval writes a create-new request ID receipt before execution. Incomplete receipts prevent automatic reuse. Losing the local receipt folder or submitting a different ID defeats deduplication. Test cross-account isolation and forced termination during writes before public distribution.
+
+### Previous installer from 1171586
 
 - The previous installer failed on Windows 11 Enterprise Evaluation without VCRUNTIME140.dll. PHP failed and Apache displayed a loader error. Do not distribute the previous build.
 - Rebuilt with npm run build:release and regenerated local metadata with npm run finalize-release. The new installer is 133272569 bytes, SHA-256 053AEF9AC3E6D51C37544B5D351B2AD9E0E81C6DE940483378106D5D3C2FC108. Packaged desktop SHA-256 FCDE8D7BD199552C9289B546EE9C8E70ADA7AB79ABEC0D46D72849D4124FDD6F.
@@ -15,6 +24,8 @@
 - On a separate checkpoint, installed the Microsoft runtime and v0.1.22, then created a site marker, profile configuration, phpMyAdmin customization and an InnoDB BLOB. Upgraded with /S /UPDATE. Verified the markers, installed executable, machine PATH and runtime. MySQL 8.4.11 before and 8.4.13 after returned 00DEADBEEF01 and CHECK TABLE status OK on port 33976.
 - Ran uninstall.exe /S. Verified exit 0, desktop executable and PATH entry removed, site and profile markers intact and the test table file still present. This checks file retention only.
 - Restored the v0.1.22 checkpoint. Terminated setup when \_www_preserve contained the site marker. Moved partial files aside, restored the saved www folder and any phpMyAdmin configuration backup, then reran /S /UPDATE. Verified the same files, PHP, Apache, MySQL record and CHECK TABLE. This covers one interruption point with manual recovery. It does not demonstrate unattended rollback.
+
+- Restored the v0.1.22 checkpoint and verified MySQL 8.4.11 and the original test data. Returned to the v0.1.23 upgrade checkpoint and confirmed both services running after using Start all services in the desktop app.
 
 ### Superseded candidate identity
 
@@ -43,7 +54,7 @@
 - Complete the [installer checklist](getting-started/local-install-test.md) on the replacement build. Desktop service startup, a second account, real Laravel HTTPS and end-to-end updater acceptance remain open. Repeat application-level tests from the previous build before sign-off. The VM checks used the command-line tools directly.
 - npm audit reported zero findings. cargo-audit reported zero vulnerability entries and 11 warnings. A locked Windows normal dependency tree included five flagged crates. Review anyhow and tokio soundness notices, pin-project-lite withdrawal and unmaintained serial and pin-utils before freezing the final build. No direct AsyncFd or downcast_mut call was found in application Rust sources. Transitive exposure remains unverified.
 - The former phpMyAdmin shared default is discarded. Managed profiles store a random cookie key outside the web root. Custom keys are preserved. With a custom temporary directory or unavailable storage, phpMyAdmin may display its per-session fallback warning.
-- Local MCP remains disabled. Editor identity and durable replay protection are unqualified.
+- The interrupted upgrade and checkpoint rollback runs used the previous installer. Repeat both with the MCP installer. Attended pairing cannot verify editor identity.
 
 ## v0.1.19 qualification - 26 October 2026
 
@@ -76,7 +87,7 @@
 - Not repeated in this pass: in-place upgrade from an installed v0.1.16 profile, or live Laravel project HTTP/HTTPS on a maintainer machine. Treat those as post-install checks if needed.
 - Release metadata finalized: `latest.json`, WinGet template, changelog SHA, `release/notes-v0.1.17.md`.
 
-v0.1.12 was published on 18 October 2026. Reports below preserve historical candidate evidence; the internal build numbers 0.1.13–0.1.15 predate that public release and are distinct from the subsequent public v0.1.13 patch.
+v0.1.12 was published on 18 October 2026. Reports below preserve historical candidate evidence; the internal build numbers 0.1.13Ã¢â‚¬â€œ0.1.15 predate that public release and are distinct from the subsequent public v0.1.13 patch.
 
 ## v0.1.13 qualification - 19 October 2026
 
@@ -98,7 +109,7 @@ Version manifests and changelog now identify v0.1.12. Previous reports below are
 
 The release metadata generator now requires an exact version/architecture match and its paired signature, rejects an older signature, and uses a UTC timestamp.
 
-Do not announce the candidate as publicly available until uploaded and final installer qualification is complete. Users of internal 0.1.13–0.1.15 builds need a manual install because semantic-version updaters do not offer a lower version automatically. Keep the installed internal build until the public candidate is tested; do not uninstall to work around upgrade failures.
+Do not announce the candidate as publicly available until uploaded and final installer qualification is complete. Users of internal 0.1.13Ã¢â‚¬â€œ0.1.15 builds need a manual install because semantic-version updaters do not offer a lower version automatically. Keep the installed internal build until the public candidate is tested; do not uninstall to work around upgrade failures.
 
 ### Final candidate artifact
 

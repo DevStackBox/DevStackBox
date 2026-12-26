@@ -5,6 +5,7 @@ from pathlib import Path
 import queue
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -103,6 +104,10 @@ if __name__ == "__main__":
                if not k.upper().startswith(("CLAUDE", "ANTHROPIC", "CODEX", "OPENAI"))}
         env.update(DEVSTACKBOX_DATA_DIR=tmp, CLAUDE_CONFIG_DIR=str(root / "claude"),
                    CODEX_HOME=str(root / "codex"), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+        if len(sys.argv) == 3 and sys.argv[1] == "--paired":
+            discover = {"codex": discover_codex, "claude": discover_claude}[sys.argv[2]]
+            discover(root, env, json.load(sys.stdin))
+            sys.exit(0)
         host = subprocess.Popen([HOST], cwd=root, env=env, text=True, encoding="utf8",
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:

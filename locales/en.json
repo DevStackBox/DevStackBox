@@ -53,7 +53,7 @@
     "done": "Request completed. Check Services before restarting anything.",
     "declined": "Request declined.",
     "runtimes": "PHP versions and Composer availability for shared projects (includes all local PHP branches)",
-    "detail": "Choose what to share. Selected projects disclose their IDs, hostnames, enabled state, HTTPS configuration and whether the web folder exists. Your client may send these details to its AI provider. Access ends on disconnect, app exit or one hour after setup.",
+    "detail": "The helper PID does not identify your editor. Approve only a connection you just initiated and match the invitation suffix. Choose what to share. Selected projects disclose their IDs, hostnames, enabled state, HTTPS configuration and whether the web folder exists. Your client may send these details to its AI provider. Access ends on disconnect, app exit or one hour after setup.",
     "create": "Set up a connection",
     "refresh": "Refresh",
     "off": "Disconnect all",

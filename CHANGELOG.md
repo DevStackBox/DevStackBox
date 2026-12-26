@@ -16,9 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Bundled Composer for project tasks and removed debug symbols from the installer.
 - Included the Microsoft Visual C++ x64 runtime so Apache and PHP can start on a clean Windows installation.
 
-Local MCP remains disabled in this candidate.
+- Added optional local MCP for AI clients. Pair each session in Settings, select what to share and review each action before it runs.
 
-**Installer SHA-256:** `053AEF9AC3E6D51C37544B5D351B2AD9E0E81C6DE940483378106D5D3C2FC108`
+**Installer SHA-256:** `AF184FF7B12E5CF4D50B9E32BA6161751E5AF81941857C5EF05F413BE98CCA1F`
 
 ## [0.1.22] - 2026-10-29
 

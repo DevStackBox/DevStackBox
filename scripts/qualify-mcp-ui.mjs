@@ -57,6 +57,16 @@ try{
  await wait(()=>evaluate('document.readyState==="complete" && document.querySelectorAll("button").length>1'));
  await evaluate('location.hash="/settings/mcp"');
  const click=label=>wait(()=>evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==='+JSON.stringify(label)+'&&!b.disabled&&(b.click(),true))')).catch(()=>{throw Error('Missing button '+label)});
+ if (process.argv.includes('--clients')) {
+   for (const name of ['codex','claude']) {
+     await click('Set up a connection');
+     const invitation=JSON.parse(await wait(()=>evaluate('document.querySelector("textarea")?.value'))).mcpServers.devstackbox;
+     assert.equal(invitation.command.toLowerCase(),exe.toLowerCase());
+     console.log(execFileSync('python',['scripts/qualify-mcp-clients.py','--paired',name],
+       {input:JSON.stringify(invitation),encoding:'utf8',timeout:90000}).trim());
+     await wait(()=>evaluate('!document.querySelector("textarea") && !document.querySelector("form")'));
+   }
+ }
  await click('Set up a connection');
  const config=JSON.parse(await wait(()=>evaluate('document.querySelector("textarea")?.value'))).mcpServers.devstackbox;
  assert.equal(config.command.toLowerCase(),exe.toLowerCase());
@@ -69,7 +79,8 @@ try{
   finally {clearTimeout(timer)}
  };
  send('initialize',{protocolVersion:'2025-06-18'},1);await response();send('notifications/initialized',{});
- const ask=id=>send('tools/call',{name:'request_local_action',arguments:{action:'ports'}},id);
+ const rid=id=>id.toString(16).padStart(32,'0');
+ const ask=id=>send('tools/call',{name:'request_local_action',arguments:{request_id:rid(id),action:'ports'}},id);
  ask(2);assert.equal((await response()).isError,true);
  for(const key of ['stack','actions','runtimes']) await wait(()=>evaluate('Array.from(document.querySelectorAll("input")).some(i=>i.name==="'+key+'"&&(i.click(),true))'));
  await click('Allow selected access');
@@ -77,11 +88,12 @@ try{
  ask(3);await click('Decline');assert.equal((await response()).isError,true);
  ask(4);await click('Approve once');
  const result=await response();assert.equal(result.isError,false);assert.ok(JSON.parse(result.content[0].text).mysql.port);
+ ask(4);assert.equal((await response()).isError,true);
  ask(5);await click('Decline');assert.equal((await response()).isError,true);
  if(db){
    let n=20;
    const request=async(action,target="mcp_probe",value="")=>{
-    send('tools/call',{name:'request_local_action',arguments:{action,target,value}},++n);
+    send('tools/call',{name:'request_local_action',arguments:{request_id:rid(n+100),action,target,value}},++n);
     await click('Approve once');
     const r=await response();assert.equal(r.isError,false,action);
     return JSON.parse(r.content[0].text);
@@ -106,7 +118,7 @@ try{
    console.log("PASS approved database create, schema privacy, SQL backup and graceful MySQL stop");
  }
  for(const [i,args] of [{action:"log_summary",target:"apache"},{action:"open_workflow",target:"database_users"}].entries()){
-   send('tools/call',{name:'request_local_action',arguments:args},i+6);
+   send('tools/call',{name:'request_local_action',arguments:{...args,request_id:rid(i+20)}},i+6);
    await click('Approve once');
    const reply=await response();
    assert.equal(reply.isError,false,args.action);

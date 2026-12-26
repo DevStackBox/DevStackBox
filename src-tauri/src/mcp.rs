@@ -18,15 +18,8 @@ use tokio::net::windows::named_pipe::ServerOptions;
 pub mod actions;
 const LIMIT: usize = 65536;
 
-/// Local MCP is withheld from this release.
-///
-/// Stage F's durable replay protection and editor identity are still
-/// unqualified (plan sections 11, 19 and 22), and the action surface reaches
-/// database creation and certificate trust.  While this is false every command
-/// below refuses, so no pipe is created, no invitation is issued and no grant
-/// can exist.  To re-enable, set this to true AND set `MCP_RELEASE_ENABLED` in
-/// `src/lib/release.ts` so the settings tab reappears.
-pub const RELEASE_ENABLED: bool = false;
+/// Attended only. No invitation or permissions exist at startup.
+pub const RELEASE_ENABLED: bool = true;
 
 /// Uniform refusal so a disabled build never half-answers.
 fn withheld<T>() -> Result<T, String> {
@@ -550,16 +543,10 @@ mod tests {
     }
 
     #[test]
-    fn withheld_release_refuses_every_entry_point() {
-        if RELEASE_ENABLED {
-            // Flip this with src/lib/release.ts when Stage F is qualified.
-            return;
-        }
-        assert!(mcp_state().is_err());
-        assert!(mcp_revoke(None).is_err());
-        assert!(mcp_review("x".into(), true, true, Some(true), BTreeMap::new()).is_err());
-        // No session can exist, so nothing holds a pipe or a grant.
-        assert!(!has_sessions());
+    fn attended_release_requires_fresh_connection() {
+        assert!(RELEASE_ENABLED);
+        assert!(include_str!("../../src/lib/release.ts").contains("MCP_RELEASE_ENABLED = true"));
+        assert!(mcp_review("missing".into(), true, true, Some(true), BTreeMap::new()).is_err());
     }
 
     #[test]
