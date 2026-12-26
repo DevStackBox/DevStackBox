@@ -76,7 +76,7 @@ if (receipt.exeSha256 !== exeHash) throw new Error("Bundled PHP exeSha256 does n
 if (typeof receipt.archiveSha256 !== "string" || !/^[0-9a-f]{64}$/i.test(receipt.archiveSha256)) {
   throw new Error("Bundled PHP receipt must include archiveSha256");
 }
-if (packageRelease === phpRule.candidate &&
+if ((process.argv.includes("--candidate") || packageRelease === phpRule.candidate) &&
     (packageRelease !== phpRule.candidate || receipt.archiveSha256.toLowerCase() !== phpRule.sha256)) {
   throw new Error(`The reviewed candidate requires PHP ${phpRule.candidate} with its pinned archive digest. Found ${packageRelease}.`);
 }
@@ -87,6 +87,15 @@ console.log(`Bundled PHP package release: ${packageRelease} (PHP_VERSION ${phpVe
 const mysqlVersion = execFileSync(mysqld, ["--no-defaults", "--version"], { encoding: "utf8" });
 if (!/Ver 8\.4\./.test(mysqlVersion)) throw new Error(`Expected bundled MySQL 8.4.x, got: ${mysqlVersion.trim()}`);
 if (process.argv.includes("--candidate")) {
+  for (const resource of Object.keys(config.bundle.resources)) {
+    const dir = path.resolve(root, "src-tauri", resource);
+    if (fs.statSync(dir).isDirectory() && fs.readdirSync(dir, { recursive: true }).some(file => /\.pdb$/i.test(file))) {
+      throw new Error("Remove debug symbols from " + resource);
+    }
+  }
+  for (const asset of ["js/dist/ajax.js", "vendor/williamdes/mariadb-mysql-kbs/dist/merged-ultraslim.json"]) {
+    fs.accessSync(path.join(root, "packaging/phpmyadmin-runtime", asset));
+  }
   const apache = execFileSync(path.join(root, "apache/bin/httpd.exe"), ["-v"], { encoding: "utf8" });
   const pma = fs.readFileSync(path.join(root, "packaging/phpmyadmin-runtime/libraries/classes/Version.php"), "utf8");
   const mysqlBuild = execFileSync("powershell.exe", [

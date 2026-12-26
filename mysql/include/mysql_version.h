@@ -9,9 +9,10 @@
 #define _mysql_version_h
 
 #define PROTOCOL_VERSION            10
-#define MYSQL_SERVER_VERSION       "8.4.11"
+#define MYSQL_SERVER_VERSION       "8.4.13"
+#define MYSQL_SERVER_VERSION_WITH_UPDATE "8.4.13.1"
 #define MYSQL_BASE_VERSION         "mysqld-8.4"
-#define MYSQL_VERSION_ID            80411
+#define MYSQL_VERSION_ID            80413
 #define MYSQL_VERSION_MATURITY      "LTS"
 #define MYSQL_PORT                  3306
 #define MYSQL_ADMIN_PORT            33062
@@ -21,8 +22,8 @@
 #define MYSQL_PERSIST_CONFIG_NAME  "mysqld-auto"
 #define MYSQL_COMPILATION_COMMENT  "MySQL Community - GPL"
 #define MYSQL_COMPILATION_COMMENT_SERVER  "MySQL Community Server - GPL"
-#define LIBMYSQL_VERSION           "8.4.11"
-#define LIBMYSQL_VERSION_ID         80411
+#define LIBMYSQL_VERSION           "8.4.13"
+#define LIBMYSQL_VERSION_ID         80413
 
 #ifndef LICENSE
 #define LICENSE                     GPL

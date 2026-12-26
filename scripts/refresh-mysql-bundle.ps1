@@ -31,6 +31,11 @@ foreach ($item in 'LICENSE','bin/mysqladmin.exe','bin/mysqldump.exe','bin/mysql.
 $actual = & (Join-Path $PSScriptRoot 'verify-mysql-build.ps1') -Tree $tree -Version $Version
 Write-Output "Verified $actual in $tree"
 if ($CheckOnly) { return }
+Get-ChildItem -LiteralPath $tree -Recurse -File -Filter '*.pdb' | ForEach-Object {
+  $output = Join-Path "$stage/symbols" $_.FullName.Substring($tree.Length + 1)
+  New-Item -ItemType Directory -Force -Path (Split-Path $output) | Out-Null
+  Move-Item -LiteralPath $_.FullName -Destination $output
+}
 $previous = Join-Path $stage 'previous'
 if (Test-Path -LiteralPath $target) {
   if (((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Test-Path -LiteralPath (Join-Path $target 'data'))) { throw 'Refusing linked or populated MySQL data directory' }

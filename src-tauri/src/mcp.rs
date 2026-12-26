@@ -543,7 +543,7 @@ mod tests {
         }
         assert!(mcp_state().is_err());
         assert!(mcp_revoke(None).is_err());
-        assert!(mcp_review("x".into(), true, BTreeMap::new()).is_err());
+        assert!(mcp_review("x".into(), true, true, Some(true), BTreeMap::new()).is_err());
         // No session can exist, so nothing holds a pipe or a grant.
         assert!(!has_sessions());
     }

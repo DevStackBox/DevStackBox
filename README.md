@@ -14,10 +14,10 @@
 
 | In the installer   | In the app (download)                        |
 | ------------------ | -------------------------------------------- |
-| PHP **8.3.36**     | PHP **8.2.35, 8.4.27, 8.5.12** or newer patches |
-| Apache **2.4**     | -                                            |
-| MySQL **8.4 LTS**  | -                                            |
-| phpMyAdmin **5.2** | -                                            |
+| PHP **8.3.38**     | PHP **8.2, 8.4, 8.5** |
+| Apache **2.4.72**     | -                                            |
+| MySQL **8.4.13.1 LTS**  | -                                            |
+| phpMyAdmin **5.2.3** | -                                            |
 
 DevStackBox bundles PHP 8.3. You can install additional branches in the app and choose the PHP version each local website uses.
 

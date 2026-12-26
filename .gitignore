@@ -15,6 +15,8 @@ lerna-debug.log*
 # Node modules and build outputs
 node_modules/
 dist/
+!phpmyadmin/**/dist/
+!phpmyadmin/**/dist/**
 dist-ssr/
 *.local
 
@@ -143,3 +145,4 @@ src-tauri/tauri.local-test.conf.json
 
 # Runtime owner lock written by the running app.
 desktop.owner
+!/desktop.owner

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.23] - Release candidate
+
+### Changed
+
+- Updated Apache to 2.4.72, MySQL to 8.4.13.1 LTS, PHP to 8.3.38 and phpMyAdmin to 5.2.3. PHP 8.2, 8.4 and 8.5 remain optional downloads.
+- Reopening DevStackBox brings the existing window forward. The tray provides shortcuts to projects and service controls.
+- Improved shutdown handling for managed services and database operations. Back up your data before upgrading.
+- Bundled Composer for project tasks and removed debug symbols from the installer.
+
+Local MCP remains disabled in this candidate.
+
 ## [0.1.22] - 2026-10-29
 
 ### Changed

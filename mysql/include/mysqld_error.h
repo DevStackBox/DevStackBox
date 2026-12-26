@@ -25,10 +25,10 @@
 #ifndef MYSQLD_ERROR_INCLUDED
 #define MYSQLD_ERROR_INCLUDED
 
-static const int errmsg_section_start[] = { 1000, 3000, 3500, 6000, 10000, 15000, 15604, 15607, 15694 };
-static const int errmsg_section_size[] = { 888, 239, 669, 141, 4096, 149, 1, 4, 2 };
+static const int errmsg_section_start[] = { 1000, 3000, 3500, 6000, 10000, 15000, 15150, 15604, 15607, 15694 };
+static const int errmsg_section_size[] = { 888, 239, 670, 142, 4096, 149, 1, 1, 4, 2 };
 
-static const int total_error_count = 6189;
+static const int total_error_count = 6192;
 
 //#define OBSOLETE_ER_HASHCHK 1000
 //#define OBSOLETE_ER_NISAMCHK 1001
@@ -1826,6 +1826,7 @@ static const int total_error_count = 6189;
 #define ER_WARN_DEPRECATED_WITH_NOTE 4166
 #define ER_CANT_RUN_COMMAND_SERVICES_RECURSIVELY 4167
 #define ER_WARN_AUDIT_LOG_FILTER_RECOVERY_LOGGING_DISABLED 4168
+#define ER_CTE_EXPANSION_LIMIT_EXCEEDED 4169
 #define ER_LANGUAGE_COMPONENT 6000
 #define ER_LANGUAGE_COMPONENT_NOT_AVAILABLE 6001
 #define ER_LANGUAGE_COMPONENT_UNSUPPORTED_LANGUAGE 6002
@@ -1967,6 +1968,7 @@ static const int total_error_count = 6189;
 #define ER_TO_VECTOR_CONVERSION 6138
 #define ER_EXTERNAL_UNSUPPORTED_INDEX_ALGORITHM 6139
 #define ER_TP_CANNOT_DISABLE_MTL_WITH_DL 6140
+#define ER_GRP_RPL_CONNECTION_HANDOFF_BUSY 6141
 #define ER_PARSER_TRACE 10000
 #define ER_BOOTSTRAP_CANT_THREAD 10001
 #define ER_TRIGGER_INVALID_VALUE 10002
@@ -4407,7 +4409,7 @@ static const int total_error_count = 6189;
 #define ER_IB_MSG_612 12437
 #define ER_IB_MSG_613 12438
 #define ER_IB_MSG_614 12439
-#define ER_IB_MSG_615 12440
+//#define OBSOLETE_ER_IB_MSG_615 12440
 #define ER_IB_MSG_616 12441
 #define ER_IB_MSG_617 12442
 //#define OBSOLETE_ER_IB_MSG_618 12443
@@ -6212,6 +6214,7 @@ static const int total_error_count = 6189;
 #define ER_RPL_MTA_ALLOW_COMMIT_OUT_OF_ORDER 15146
 #define ER_TEMPTABLE_ENGINE_ERROR 15147
 #define ER_AUTH_INITIAL_PLUGIN_OVERRIDE 15148
+#define ER_SERVER_VERSION_INFO 15150
 #define ER_INFO_AUTHENTICATION_OCI 15604
 #define ER_AUDIT_LOG_INVALID_ROTATE_ON_TIME_VALUE 15607
 #define ER_AUDIT_LOG_OFFLOAD_INFO 15608
@@ -6219,11 +6222,11 @@ static const int total_error_count = 6189;
 #define ER_AUDIT_LOG_OFFLOAD_ERROR 15610
 #define ER_WARN_AUDIT_LOG_SYSVAR_ADJUSTED 15694
 #define ER_WARN_AUDIT_LOG_SYSVAR_DISCARDED 15695
-static const int obsolete_error_count = 624;
+static const int obsolete_error_count = 625;
 
 static const int pfs_no_error_stat_count = 2;
 
-static const int pfs_session_error_stat_count = 1776;
+static const int pfs_session_error_stat_count = 1778;
 
 static const int pfs_global_error_stat_count = 3787;
 
