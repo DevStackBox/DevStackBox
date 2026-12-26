@@ -34,6 +34,7 @@ export default defineConfig(async () => ({
     },
   },
   test: {
+    dir: path.join(root, "src"),
     environment: "jsdom",
     globals: false,
   },
