@@ -1,5 +1,16 @@
 # Release validation history
 
+## v0.1.23 MCP dependency rebuild
+
+Installer SHA-256 C496FD132B65180907C45EDDF232FA148FCDF442521A0D349F0B5FDF995FD576. Earlier installer results below apply only to their original binaries.
+
+- Updater signature verified. Rust tests passed 106 with two ignored, both passed separately.
+- RustSec reported zero known vulnerabilities and three maintenance warnings for zvariant, zvariant_derive and zbus_names. The locked Windows x64 normal dependency tree excludes all three.
+- Packaged Settings showed a clickable Local MCP tab. Codex discovered six tools and Claude Code connected. Scripted permission and interrupted approval checks passed.
+- Hyper-V Windows 11, previous v0.1.23 desktop FCDE8D7B to B51F1E16AB872AE57AFC5E9E911EEB3ED8882E3018705B0938B362ACC06C4160. Baseline 214258293 passed. Forced installer exit after site preservation (214309666). Recovery 214331448 manually restored preserved site and configuration where applicable before rerunning /S /UPDATE. Exit 0, PATH present, Apache 2.4.72 and PHP 8.3.38 launched. Profile, site and phpMyAdmin markers survived. MySQL 8.4.13 returned 00DEADBEEF01 and CHECK TABLE OK. Independent payload probe 214420464 passed.
+- In the guest, UI Automation opened Settings > Local MCP and created a temporary connection. The installed helper passed initialize and tools/list with six tools. Disconnected without grants. Local evidence in vm23/phases.log, installed-mcp.png and installed-tools.png.
+- This verifies assisted recovery only. Automatic recovery, direct v0.1.22 upgrade on this hash and live updater delivery remain unverified. Hold public distribution.
+
 ## v0.1.23 local candidate - 26 December 2026
 
 **Hold public distribution.** Tested on Windows x64 with disposable profiles and loopback ports. The installed working environment was left running. No public release, website deployment or signing credential changes.

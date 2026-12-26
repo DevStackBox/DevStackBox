@@ -33,7 +33,7 @@ tokio = { version = "1.0", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "native-tls", "stream", "json"] }
 futures-util = "0.3"
 zip = { version = "9.10", default-features = false, features = ["deflate"] }
-portable-pty = "0.8"
+portable-pty = "0.9"
 
 
 [target.'cfg(windows)'.dependencies]

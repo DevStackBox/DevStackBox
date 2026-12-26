@@ -58,7 +58,10 @@ try{
   ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true}}))
  });
  await wait(()=>evaluate('document.readyState==="complete" && document.querySelectorAll("button").length>1'));
- await evaluate('location.hash="/settings/mcp"');
+ await evaluate('location.hash="/settings"');
+ await wait(()=>evaluate('Array.from(document.querySelectorAll("a,button")).some(el=>el.textContent.trim()==="Local MCP" && el.getBoundingClientRect().width>0 && (el.click(),true))'));
+ await wait(()=>evaluate('location.hash.includes("/settings/mcp")'));
+ console.log("PASS visible Settings > Local MCP tab");
  const click=label=>wait(()=>evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==='+JSON.stringify(label)+'&&!b.disabled&&(b.click(),true))')).catch(()=>{throw Error('Missing button '+label)});
  if (process.argv.includes('--clients')) {
    for (const name of ['codex','claude']) {

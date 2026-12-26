@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Added optional local MCP for AI clients. Pair each session in Settings, select what to share and review each action before it runs.
 
-**Installer SHA-256:** `AF184FF7B12E5CF4D50B9E32BA6161751E5AF81941857C5EF05F413BE98CCA1F`
+**Installer SHA-256:** `C496FD132B65180907C45EDDF232FA148FCDF442521A0D349F0B5FDF995FD576`
 
 ## [0.1.22] - 2026-10-29
 
