@@ -501,6 +501,12 @@ fn reply(
     Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
 }
 
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn qualification_invite() -> Result<Value,String> {
+    invite(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -544,7 +550,7 @@ mod tests {
 
     #[test]
     fn attended_release_requires_fresh_connection() {
-        assert!(RELEASE_ENABLED);
+        const { assert!(RELEASE_ENABLED) };
         assert!(include_str!("../../src/lib/release.ts").contains("MCP_RELEASE_ENABLED = true"));
         assert!(mcp_review("missing".into(), true, true, Some(true), BTreeMap::new()).is_err());
     }
@@ -755,10 +761,4 @@ mod tests {
             assert!(child.wait().await.unwrap().success());
         }).await.unwrap();
     }
-}
-
-#[cfg(debug_assertions)]
-#[doc(hidden)]
-pub fn qualification_invite() -> Result<Value,String> {
-    invite(None)
 }

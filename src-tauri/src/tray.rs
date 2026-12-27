@@ -405,7 +405,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
             return;
         }
         "quit" => {
-            crate::commands::shutdown::request(&app);
+            crate::commands::shutdown::request(app);
             Ok(())
         }
         _ => return,

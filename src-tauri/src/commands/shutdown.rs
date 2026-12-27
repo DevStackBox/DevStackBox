@@ -121,26 +121,6 @@ fn confirmed_snapshot(mut observe: impl FnMut() -> Result<Running, String>) -> R
     observe()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn transient_missing_path_requires_a_confirmed_snapshot() {
-        let mut calls = 0;
-        let state = confirmed_snapshot(|| {
-            calls += 1;
-            if calls == 1 {
-                return Err("unknown".into());
-            }
-            Ok(Running { apache: vec![], mysql: vec![42] })
-        }).unwrap();
-        assert_eq!(state.mysql, vec![42]);
-        assert_eq!(calls, 2);
-        assert_eq!(confirmed_snapshot(|| Err("unknown".into())).unwrap_err(), "unknown");
-    }
-}
-
 fn wait_stopped(service: &str) -> Result<Running, String> {
     let until = Instant::now() + Duration::from_secs(40);
     loop {
@@ -346,4 +326,24 @@ pub fn request(app: &AppHandle) {
         }
         REQUESTED.store(false, Ordering::Release);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transient_missing_path_requires_a_confirmed_snapshot() {
+        let mut calls = 0;
+        let state = confirmed_snapshot(|| {
+            calls += 1;
+            if calls == 1 {
+                return Err("unknown".into());
+            }
+            Ok(Running { apache: vec![], mysql: vec![42] })
+        }).unwrap();
+        assert_eq!(state.mysql, vec![42]);
+        assert_eq!(calls, 2);
+        assert_eq!(confirmed_snapshot(|| Err("unknown".into())).unwrap_err(), "unknown");
+    }
 }

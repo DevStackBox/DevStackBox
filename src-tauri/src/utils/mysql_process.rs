@@ -407,13 +407,29 @@ mod platform {
         }
         #[test]
         fn isolated_command_excludes_parent_environment_and_uses_explicit_directory() {
-            let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+            // Use the test binary as the child. PowerShell profile discovery
+            // under a minimal environment can exceed the deadline on CI.
+            const CHILD_CWD: &str = "DSB_TEST_ISOLATED_CHILD_CWD";
+            if let Some(expected) = std::env::var_os(CHILD_CWD) {
+                assert!(std::env::var_os("USERPROFILE").is_none());
+                assert_eq!(
+                    std::env::current_dir().unwrap().canonicalize().unwrap(),
+                    PathBuf::from(expected).canonicalize().unwrap()
+                );
+                println!("isolated child checked");
+                return;
+            }
             let cwd = std::env::temp_dir();
-            let mut command = Command::isolated(&system.join("System32/WindowsPowerShell/v1.0/powershell.exe"), &cwd);
-            command.env("SystemRoot", system).args(["-NoProfile", "-Command", "if ($env:USERPROFILE) {exit 3}; (Get-Location).Path"]);
+            let mut command = Command::isolated(&std::env::current_exe().unwrap(), &cwd);
+            command.env("SystemRoot", std::env::var_os("SystemRoot").unwrap());
+            command.env(CHILD_CWD, &cwd).args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ]);
             let output = command.output().unwrap();
-            assert!(output.status.success());
-            assert_eq!(std::fs::canonicalize(String::from_utf8_lossy(&output.stdout).trim()).unwrap(), cwd.canonicalize().unwrap());
+            assert!(output.status.success(), "{output:?}");
+            assert!(String::from_utf8_lossy(&output.stdout).contains("isolated child checked"));
         }
         #[test]
         fn creation_failure_never_runs_child() {
