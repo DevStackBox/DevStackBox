@@ -31,7 +31,10 @@ final class SetConfigController extends AbstractController
         /** @var string|null $value */
         $value = $request->getParsedBodyParam('value');
 
-        if (! isset($key, $value)) {
+        // Only the navigation and console UI use this generic preference endpoint.
+        if (! is_string($key) || ! is_string($value)
+            || ! preg_match('~\A(?:NavigationWidth|Console/[A-Za-z0-9_]+)\z~', $key)
+        ) {
             $this->response->setRequestStatus(false);
             $this->response->addJSON(['message' => Message::error()]);
 

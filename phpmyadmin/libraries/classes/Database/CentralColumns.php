@@ -265,7 +265,7 @@ class CentralColumns
             . '\'' . $this->dbi->escapeString((string) $length) . '\',\''
             . $this->dbi->escapeString($collation) . '\','
             . '\'' . $this->dbi->escapeString($isNull) . '\','
-            . '\'' . implode(',', [$extra, $attribute])
+            . 'X\'' . bin2hex(implode(',', [$extra, $attribute]))
             . '\',\'' . $this->dbi->escapeString($default) . '\');';
     }
 
@@ -634,8 +634,8 @@ class CentralColumns
                 . ', col_length = \'' . $this->dbi->escapeString($col_length) . '\''
                 . ', col_isNull = ' . $col_isNull
                 . ', col_collation = \'' . $this->dbi->escapeString($collation) . '\''
-                . ', col_extra = \''
-                . implode(',', [$col_extra, $col_attribute]) . '\''
+                . ', col_extra = X\''
+                . bin2hex(implode(',', [$col_extra, $col_attribute])) . '\''
                 . ', col_default = \'' . $this->dbi->escapeString($col_default) . '\''
                 . ' WHERE db_name = \'' . $this->dbi->escapeString($db) . '\' '
                 . 'AND col_name = \'' . $this->dbi->escapeString($orig_col_name)

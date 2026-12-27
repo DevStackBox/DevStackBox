@@ -1,6 +1,6 @@
 // Test a private copy of the release WebView and its stdio helper only.
 import {spawn,execFileSync} from 'node:child_process';
-import {mkdtempSync,copyFileSync,cpSync,mkdirSync,writeFileSync,readdirSync,readFileSync} from 'node:fs';
+import {mkdtempSync,copyFileSync,cpSync,mkdirSync,writeFileSync,readdirSync,readFileSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -14,8 +14,9 @@ copyFileSync('desktop.owner',join(dir,'desktop.owner'));
 const server=createServer().listen(0,'127.0.0.1');await once(server,'listening');
 const port=server.address().port;server.close();
 const env={...process.env,DEVSTACKBOX_DATA_DIR:join(dir,'profile'),WEBVIEW2_USER_DATA_FOLDER:join(dir,'wv'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port};
-const recovery=process.argv.includes('--recovery');
-const payload=recovery ? undefined : process.argv[3];
+const interruptDump=process.argv.includes('--interrupt-dump');
+const recovery=process.argv.includes('--recovery') || interruptDump;
+const payload=interruptDump || !recovery ? process.argv[3] : undefined;
 async function wait(f){
  for(let i=0;i<100;i++){let v=await f();if(v)return v;await sleep(200)}
  throw Error('Timed out: '+String(f).slice(0,120))
@@ -98,16 +99,32 @@ try{
  await click('Allow selected access');
  await wait(()=>evaluate('!!document.querySelector("form p") && !document.querySelector("input[name=actions]")'));
  if(recovery){
+   const dumps=join(dir,'profile','backups','mysql');
+   if(interruptDump && !attempt){
+     sql("CREATE DATABASE mcp_probe; CREATE TABLE mcp_probe.sample(id INT PRIMARY KEY,b MEDIUMBLOB); INSERT INTO mcp_probe.sample WITH RECURSIVE ids AS (SELECT 1 n UNION ALL SELECT n+1 FROM ids WHERE n<128) SELECT n, REPEAT('a',524288) FROM ids");
+   }
    const request_id=rid(90);
    const receipt=join(dir,'profile','mcp-receipts-v1',request_id);
    const request=()=>send('tools/call',{name:'request_local_action',arguments:{
-     request_id,action:'register_project',target:'dsb-interrupted.test'
+     request_id,...(interruptDump ? {action:'backup_database',target:'mcp_probe'} : {action:'register_project',target:'dsb-interrupted.test'})
    }},3);
    if(!attempt){
      request();
      await click('Approve once');
      await wait(()=>{try{return readFileSync(receipt,'utf8')==='started\n'}catch{return false}});
-     // The chosen action waits for the local folder picker before any site changes.
+     if(interruptDump){
+       const end=Date.now()+20000;
+       let size=0;
+       while(Date.now()<end && !size){
+         try {
+           const part=readdirSync(dumps).find(n=>n.endsWith('.partial'));
+           if(part)size=statSync(join(dumps,part)).size;
+         }catch(e){if(e.code!=='ENOENT')throw e}
+         if(!size)await sleep(5);
+       }
+       assert.ok(size>0,'No in-progress backup data observed');
+       console.log('Observed partial bytes',size);
+     }
      stale=config.args;
      const stopped=once(app,'exit');
      app.kill();
@@ -123,7 +140,11 @@ try{
      assert.equal(readFileSync(receipt,'utf8'),'started\n');
      assert.equal(await evaluate('!!document.querySelector("form h4")'),false);
      await click('Disconnect');
-     console.log('PASS forced exit during approved folder selection, expired invitation, new grant required, incomplete action refused');
+     if(interruptDump){
+       assert.equal(readdirSync(dumps).some(n=>n.endsWith('.sql')),false);
+       assert.equal(sql('SELECT SUM(LENGTH(b)) FROM mcp_probe.sample'),'67108864');
+       console.log('PASS interrupted backup, no completed dump, source intact, replay refused');
+     }else console.log('PASS forced exit during approved folder selection, expired invitation, new grant required, incomplete action refused');
    }
    return;
  }
@@ -175,7 +196,9 @@ try{
  await wait(()=>evaluate('document.readyState==="complete" && document.querySelectorAll("button").length>1'));
  await evaluate('location.hash="/settings/mcp"');
  await click('Disconnect');console.log('PASS embedded UI, stdio, permission denial, decline, approve once, second decline and disconnect');
-}finally{client?.stdin.end();ws?.close();app.kill();shutdown?.();}
+}finally{client?.stdin.end();ws?.close();app.kill();}
 }
-await runSession(0);
-if (recovery) await runSession(1);
+try {
+  await runSession(0);
+  if (recovery) await runSession(1);
+} finally { shutdown?.(); }

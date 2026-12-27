@@ -8,6 +8,39 @@ import { policy, exclusion, stagePhpMyAdmin, verifyStage } from "./stage-phpmyad
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 
+const vendorFile = file => fs.readFileSync(new URL("../phpmyadmin/" + file, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+
+test("reviewed phpMyAdmin files and WebAuthn validator survive a vendor refresh", () => {
+  const pins = JSON.parse(fs.readFileSync(new URL("./phpmyadmin-security.json", import.meta.url)));
+  assert.equal(Object.keys(pins).length, 7);
+  for (const [file, hash] of Object.entries(pins)) {
+    assert.equal(createHash("sha256").update(vendorFile(file)).digest("hex"), hash, file);
+  }
+});
+
+test("Designer renders names as text in both JS trees and storage uses binary literals", () => {
+  for (const tree of ["src", "dist"]) {
+    assert.ok(vendorFile("js/" + tree + "/designer/history.js").includes(".text(temp).html() + '</a></h3>'"));
+  }
+  const designer = vendorFile("libraries/classes/Database/Designer/Common.php");
+  const columns = vendorFile("libraries/classes/Database/CentralColumns.php");
+  assert.equal(designer.match(/bin2hex\(json_encode\(/g)?.length, 2);
+  assert.equal(columns.match(/bin2hex\(implode\(/g)?.length, 2);
+});
+
+test("PHP preference allowlist and early token rejection", { skip: process.platform !== "win32" }, () => {
+  const common = vendorFile("libraries/classes/Common.php");
+  const guard = common.indexOf("if ($request->isPost() && $token_mismatch)");
+  assert.ok(guard > common.indexOf("self::checkTokenRequestParam();") && guard < common.indexOf("$request->getParsedBodyParam('sql_query'"));
+  const controller = vendorFile("libraries/classes/Controllers/Config/SetConfigController.php");
+  const pattern = controller.match(/preg_match\('([^']+)', \$key\)/)[1];
+  const output = execFileSync(fileURLToPath(new URL("../php/8.3/php.exe", import.meta.url)), [
+    "-n", "-r", "foreach(array_slice($argv,2) as $key) echo preg_match($argv[1], $key);",
+    pattern, "NavigationWidth", "Console/Height", "2fa", "Other", "Console/", "Console/a/b",
+  ], { windowsHide: true, encoding: "utf8" });
+  assert.equal(output, "110000");
+});
+
 test("exclusions are narrow and keep runtime assets, translations and licenses", () => {
   assert.ok(exclusion("themes/metro/css/theme.css"));
   assert.ok(exclusion("tmp/twig/cache.php"));

@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [0.1.23] - Release candidate
 
+### Security
+
+- Patched the bundled phpMyAdmin 5.2.3 copy to reject POST requests with invalid session tokens, restrict preference updates, encode Designer and central column values for storage, and display Designer table names as text.
+- Setup stops if an old phpMyAdmin setup validator remains. Move the old setup folder outside all web roots before retrying the upgrade.
+
 ### Changed
 
 - Updated Apache to 2.4.72, MySQL to 8.4.13.1 LTS, PHP to 8.3.38 and phpMyAdmin to 5.2.3. PHP 8.2, 8.4 and 8.5 remain optional downloads.
@@ -18,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Included the Microsoft Visual C++ x64 runtime so Apache and PHP can start on a clean Windows installation.
 - Added optional Local MCP for AI clients. Pair each session in Settings > Local MCP, select what to share and review each action before it runs.
 
-**Installer SHA-256:** `65E1877584639EC48207BD3B90B11707D0B762F3C14EEC40890D39F54ECEAA1D`
+**Installer SHA-256:** `FEE2883006C22B7DA4603861DF83B9AFDA896A7DE94763E1B4CF991FB967D3CE`
 
 ## [0.1.22] - 2026-10-29
 

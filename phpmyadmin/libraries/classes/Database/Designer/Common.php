@@ -787,12 +787,12 @@ class Common
             if (! empty($orig_data)) {
                 $orig_data = json_decode($orig_data['settings_data'], true);
                 $orig_data[$index] = $value;
-                $orig_data = json_encode($orig_data);
+                $orig_data = bin2hex(json_encode($orig_data, JSON_THROW_ON_ERROR));
 
                 $save_query = 'UPDATE '
                     . Util::backquote($cfgDesigner['db'])
                     . '.' . Util::backquote($cfgDesigner['table'])
-                    . " SET settings_data = '" . $orig_data . "'"
+                    . " SET settings_data = X'" . $orig_data . "'"
                     . " WHERE username = '"
                     . $this->dbi->escapeString($cfgDesigner['user']) . "';";
 
@@ -805,7 +805,7 @@ class Common
                     . '.' . Util::backquote($cfgDesigner['table'])
                     . ' (username, settings_data)'
                     . " VALUES('" . $this->dbi->escapeString($cfgDesigner['user'])
-                    . "', '" . json_encode($save_data) . "');";
+                    . "', X'" . bin2hex(json_encode($save_data, JSON_THROW_ON_ERROR)) . "');";
 
                 $this->dbi->queryAsControlUser($query);
             }

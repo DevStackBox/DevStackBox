@@ -1,5 +1,38 @@
 # Release validation history
 
+## v0.1.23 local phpMyAdmin security revision • 27 December 2026
+
+**Hold public distribution.** This installer supersedes the 26 December candidate. Its VM results cannot be inherited from that build.
+
+- Installer SHA-256 `FEE2883006C22B7DA4603861DF83B9AFDA896A7DE94763E1B4CF991FB967D3CE`
+- Extracted desktop SHA-256 `AC2D52F474E2880C13A62A5444D1454EB3D79F261600DC9BDD224373A07436FD`
+- Windows x64 host. Ran `npm run build:release`, `npm run finalize-release` and `node scripts/verify-updater-artifact.mjs release/0.1.23-composer-mcp/DevStackBox_0.1.23_x64-setup.exe`. Updater signatures passed. Windows Authenticode remains unsigned. Finalization now refreshes the adjacent checksum after checking that the installer matches the release metadata.
+- Extracted with 7-Zip and compared all 4,880 declared resources byte for byte against a clean staging tree. Earlier smoke traffic had generated cache files in the staging directory. The repeatable web test now works on a temporary copy.
+- `npm run check:ci` passed 107 frontend tests, TypeScript and documentation coverage. `cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib` passed 106 with two integrations excluded by design. `npm run test:packaging` passed eight.
+- Created a qualification.marker in the extracted test copy. Ran `./scripts/test-database-workspace.ps1 -CandidateTree review-artifacts/vm23/fix-payload/mysql` with and without `-SqlZip review-artifacts/vm23/main-test.zip`. Both excluded integration tests passed on disposable profiles. `npm run test:php-cli` passed one. The five suites total 224 passing cases.
+
+### phpMyAdmin 5.2.3 local changes
+
+These are downstream changes. The upstream version remains 5.2.3. Review each change before replacing the vendor tree. The release check pins normalized source hashes in `scripts/phpmyadmin-security.json`. Never regenerate them solely to make a build pass.
+
+| Advisory | Change and evidence |
+| --- | --- |
+| CVE-2026-119426 | Common rejects invalid POST tokens before reading the parsed SQL body. The isolated HTTP test observed 403 for normal and AJAX requests without a token and accepted a valid cookie login. |
+| CVE-2026-119427 and CVE-2026-119562 | Designer settings and central column properties use MySQL hex literals on insert and update. Source regression checks cover both paths. Exercise both features with configuration storage enabled before signing off. |
+| CVE-2026-119429 | The generic preference controller accepts only NavigationWidth and single-level Console preferences. PHP pattern tests cover allowed and rejected keys. Confirm the dedicated two-factor settings workflow separately. |
+| CVE-2026-119563 | Designer history encodes table names as text in source and distributed JavaScript. Both files passed source checks. Visual testing in Designer remains open. |
+| CVE-2026-119428 and CVE-2026-119561 | No setup directory in the staged package. Setup checks for a leftover validator before upgrading. The package includes the pinned WebAuthn validator. Test the installer refusal in a VM. |
+
+Run `python scripts/qualify-phpmyadmin.py review-artifacts/vm23/fix-payload` on the extracted tree. Verified loopback PHP, a disposable MySQL instance, cookie login as a limited account, structure, import and export page loads and graceful shutdown. Uploaded an SQL fixture, verified one inserted row independently through MySQL, then exported the table and found that row in the SQL dump. The first fixture left a MySQL monitor child. Stopped that disposable process, added no-monitor and explicit shutdown, and reran successfully.
+
+### Local MCP
+
+Run `node scripts/qualify-mcp-ui.mjs review-artifacts/vm23/fix-payload/devstackbox.exe review-artifacts/vm23/fix-payload --clients` and repeat with `--interrupt-dump` instead of `--clients`. Codex discovered six tools. Claude Code connected. Scripted permissions, PHP edits, database creation, schema, backup and shutdown passed. The interruption run observed 1,482 bytes in a partial dump before termination. Restart rejected the repeated request, left no completed SQL file, and preserved the 64 MiB source payload. This covers one output write, not all actions or a second Windows account.
+
+### Gates still open
+
+The installer and test scripts were transferred to the existing Windows 11 evaluation guest. No checkpoint was created. Require exact-build install, uninstall, upgrade, interrupted upgrade and recovery evidence, second-account isolation, the outstanding phpMyAdmin checks above, updater delivery qualification and publisher confirmation of [Microsoft runtime redistribution rights](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). Preserve separate evidence for any changed installer. Logs for this run are local under `review-artifacts/vm23/fix*`.
+
 ## v0.1.23 Composer and Local MCP candidate • 26 December 2026
 
 **Hold public distribution.** Application source 9b42d93, Windows x64. The later test and documentation edits do not change the packaged app.

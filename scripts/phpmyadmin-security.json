@@ -1,0 +1,9 @@
+{
+  "libraries/classes/Common.php": "a7a920912160794516bf508bdbcb7a874a6be00720c6f67b54e377233c9d7e22",
+  "libraries/classes/Database/Designer/Common.php": "4d4df1d76a02314e20403cc7e8a5f66bff4e4fdd8e05597f0e2b40d367c8595f",
+  "libraries/classes/Database/CentralColumns.php": "b4afe3500b398f27217a9348cffc659ba6dff34415cc5b6179ff2da1add63a2b",
+  "libraries/classes/Controllers/Config/SetConfigController.php": "db70fc659b926a7796aba8702880b6312e2ae1c7beb7a0a0c80a07414b59a894",
+  "js/dist/designer/history.js": "d4c0871e850fa71bcce7b0bc144d5f62dbd69ddcaaa90c551aeb8d6c9888e666",
+  "js/src/designer/history.js": "eeb7d4074af1424ba0ce1879c861f97cd9185b68324484370f6b4fd87c8bdbf5",
+  "vendor/web-auth/webauthn-lib/src/AuthenticatorAssertionResponseValidator.php": "39129dfd6b882d18f57a4612df3130e80e37dbf6573607823d9bee72723922bf"
+}

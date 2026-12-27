@@ -12,6 +12,16 @@ if (config.bundle.resources["../desktop.owner"] !== "desktop.owner" || !fs.statS
   throw new Error("Installer must include the desktop ownership marker beside the executable");
 }
 stagePhpMyAdmin();
+// Require a deliberate review when a vendor refresh changes these local fixes.
+const pmaRoot = path.join(root, "packaging/phpmyadmin-runtime");
+const reviewed = JSON.parse(fs.readFileSync(path.join(root, "scripts/phpmyadmin-security.json")));
+if (fs.existsSync(path.join(pmaRoot, "setup"))) throw new Error("Unexpected phpMyAdmin setup directory");
+for (const [file, expected] of Object.entries(reviewed)) {
+  const source = fs.readFileSync(path.join(pmaRoot, file), "utf8").replaceAll("\r\n", "\n");
+  if (createHash("sha256").update(source).digest("hex") !== expected) {
+    throw new Error("Review phpMyAdmin security fixes before packaging " + file);
+  }
+}
 if (config.bundle.resources["../packaging/php-cli"] !== "bin") throw new Error("Installer must include the PHP CLI launcher");
 execFileSync(process.execPath, [path.join(root, "scripts/build-php-cli.mjs")], { stdio: "inherit" });
 const cargo = fs.readFileSync(path.join(root, "src-tauri/Cargo.toml"), "utf8");

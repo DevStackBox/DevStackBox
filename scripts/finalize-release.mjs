@@ -12,7 +12,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -183,6 +183,9 @@ function main() {
     const installer = process.env.RELEASE_INSTALLER_PATH?.trim() || defaultInstallerPath();
     const verification = spawnSync(process.execPath, [join(root, "scripts/verify-updater-artifact.mjs"), installer], { cwd: root, stdio: "inherit", windowsHide: true });
     if (verification.status !== 0) throw new Error("Release metadata requires a valid signature for the exact installer.");
+    const actual = createHash("sha256").update(readFileSync(installer)).digest("hex").toUpperCase();
+    if (actual !== sha.toUpperCase()) throw new Error("Installer checksum differs from the release metadata.");
+    writeFileSync(installer + ".sha256", actual + "  " + basename(installer) + "\n", "ascii");
     updateChangelogSha(sha);
     console.log(`Updated CHANGELOG.md [${version}] SHA line`);
     // Packaging metadata must refer to these exact installer bytes, never an old hash.

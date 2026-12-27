@@ -139,6 +139,16 @@ final class Common
 
         self::setGotoAndBackGlobals($containerBuilder, $config);
         self::checkTokenRequestParam();
+        // DevStackBox: stop before any consumer can read the original parsed body.
+        if ($request->isPost() && $token_mismatch) {
+            http_response_code(403);
+            if (isset($_POST['ajax_request'])) {
+                header('Content-Type: application/json');
+                exit('{"success":false,"error":"Invalid session token. Reload phpMyAdmin and try again."}');
+            }
+            header('Content-Type: text/plain; charset=UTF-8');
+            exit('Invalid session token. Reload phpMyAdmin and try again.');
+        }
         self::setDatabaseAndTableFromRequest($containerBuilder, $request);
 
         /**
@@ -267,19 +277,6 @@ final class Common
         }
 
         $response = ResponseRenderer::getInstance();
-
-        /**
-         * There is no point in even attempting to process
-         * an ajax request if there is a token mismatch
-         */
-        if ($response->isAjax() && $request->isPost() && $token_mismatch) {
-            $response->setRequestStatus(false);
-            $response->addJSON(
-                'message',
-                Message::error(__('Error: Token mismatch'))
-            );
-            exit;
-        }
 
         Profiling::check($dbi, $response);
 

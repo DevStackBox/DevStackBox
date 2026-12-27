@@ -457,6 +457,12 @@ FunctionEnd
 
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $INSTDIR "C:\devstackbox"
+  ; Do not serve a leftover setup endpoint or remove user-customized files.
+  ${If} ${FileExists} "$INSTDIR\phpmyadmin\setup\validate.php"
+    MessageBox MB_OK|MB_ICONSTOP "Move the old phpMyAdmin setup folder outside C:\devstackbox before upgrading. Keep it outside any web root." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
   !insertmacro StopServicesBeforeUpgrade
   !insertmacro EnsureVisualCppRuntime
   ; Remove a stale per-user uninstall entry left by earlier builds when this
