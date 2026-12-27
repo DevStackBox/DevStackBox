@@ -10,9 +10,15 @@
 
 [Run two PHP versions side by side on Windows](docs/getting-started/multiple-php-versions-windows.mdx). Verify each website in the browser and compare it with the global PHP command. [Watch the 21-second demo](https://www.devstackbox.com/community#two-php-versions).
 
-## v0.1.23
+## v0.1.24
 
-[Download for Windows](https://www.devstackbox.com/download) or [recover an interrupted upgrade](https://www.devstackbox.com/download#upgrade-recovery).
+[Download for Windows](https://www.devstackbox.com/download) or [recover an interrupted upgrade](https://www.devstackbox.com/download#upgrade-recovery). Installers are unsigned; verify the [published SHA-256](CHANGELOG.md) and expect a SmartScreen warning on first run.
+
+- Starting DevStackBox while setup or an update is running now waits for the locks to clear instead of failing, and explains what to do if it cannot.
+- Setup lets the desktop app handle local HTTPS on first launch, and an update preserves your existing HTTPS choice and starts the app once.
+- If Microsoft Visual C++ needs a Windows restart, setup explains how to resume before replacing any files.
+
+Introduced in [v0.1.23](CHANGELOG.md):
 
 - [Composer](docs/user-guide/php.mdx#composer) runs project tasks with the saved folder and PHP selection.
 - [Local MCP](docs/user-guide/settings.mdx#local-mcp) lets you share selected projects with a trusted AI client and review each proposed action.
@@ -50,13 +56,13 @@ Using an AI coding tool? Give it [DEVSTACKBOX.md](DEVSTACKBOX.md) for runtime di
 
 ## Project workspaces
 
-Connect existing folders, manage `.test` hosts and trusted HTTPS, and select an installed PHP version per website. Download extra runtimes in PHP Versions first. In v0.1.23, **Open project terminal** uses the saved folder and PHP selection. Ordinary tabs use default PHP.
+Connect existing folders, manage `.test` hosts and trusted HTTPS, and select an installed PHP version per website. Download extra runtimes in PHP Versions first. Since v0.1.23, **Open project terminal** uses the saved folder and PHP selection. Ordinary tabs use default PHP.
 
 See the [project guide](docs/getting-started/projects.mdx), [project roadmap](docs/roadmap.mdx), and [release validation](docs/RELEASE-VALIDATION.md). Framework installers, database linking and Git/SSH are future work. Frameworks will download on demand; AI integration is deferred.
 
 ## Releasing
 
-Maintainers: follow [Release process](docs/development/release-process.mdx) and the [Release runbook](docs/development/release-runbook.mdx) for signed builds, `finalize-release`, and GitHub publication. Download links for users always resolve to the [latest published GitHub release](https://github.com/DevStackBox/DevStackBox/releases/latest).
+Maintainers: follow [Release process](docs/development/release-process.mdx) and the [Release runbook](docs/development/release-runbook.mdx) for the updater signature, `finalize-release`, and GitHub publication. Windows Authenticode signing is not configured, so installers are unsigned and users see a SmartScreen warning; verify the published SHA-256 instead. Download links for users always resolve to the [latest published GitHub release](https://github.com/DevStackBox/DevStackBox/releases/latest).
 
 ## Diagnostics and configuration safety
 
