@@ -9,6 +9,8 @@ $guard = [regex]::Match($hooks, '(?s)!macro RequireIdleInstallation\r?\n.*?!macr
 if (!$guard) { throw 'Missing setup guard' }
 $function = [regex]::Match($hooks, '(?s)Function DsbStopServicesBeforeUpgrade\r?\n.*?FunctionEnd').Value
 if (!$function) { throw 'Cannot locate actual installer stop function' }
+$setupGuard = [regex]::Match($hooks, '(?s)\$\{If\} \$\{FileExists\} "\$INSTDIR\\phpmyadmin\\setup\\validate\.php".*?\$\{EndIf\}').Value
+if (!$setupGuard) { throw 'Missing legacy phpMyAdmin guard' }
 $template = @'
 !include "LogicLib.nsh"
 !define DSB_UPGRADE_STOP_SCRIPT "@HELPER@"
@@ -32,10 +34,20 @@ Section Uninstall
 SectionEnd
 '@
 $template = $template.Replace('@HELPER@', (Join-Path $repo 'src-tauri/nsis/stop-upgrade-services.ps1')).Replace('@OUTPUT@', (Join-Path $root 'guard.exe')).Replace('@FIXTURE@', $fixture).Replace('@FUNCTION@', $guard + [Environment]::NewLine + $function)
+$template = $template.Replace('  Call DsbStopServicesBeforeUpgrade', $setupGuard + [Environment]::NewLine + '  Call DsbStopServicesBeforeUpgrade')
 $source = Join-Path $root 'guard.nsi'
 Set-Content -LiteralPath $source -Value $template -Encoding utf8
 & $compiler /V2 $source
 if ($LASTEXITCODE -ne 0) { throw 'NSIS harness compilation failed' }
+$legacy = Join-Path $fixture 'phpmyadmin/setup/validate.php'
+New-Item -ItemType Directory -Path (Split-Path $legacy -Parent) | Out-Null
+[IO.File]::WriteAllText($legacy, 'fixture')
+$attempt = Start-Process -FilePath (Join-Path $root 'guard.exe') -WindowStyle Hidden -Wait -PassThru
+if ($attempt.ExitCode -ne 1 -or (Test-Path (Join-Path $fixture 'payload-copied.txt')) -or [IO.File]::ReadAllText($legacy) -ne 'fixture') {
+    throw 'Legacy setup protection failed'
+}
+Move-Item -LiteralPath $legacy -Destination (Join-Path $root 'saved-validator.txt')
+Write-Output 'PASS: legacy phpMyAdmin validator prevented installation and remained intact.'
 $lockedPath = Join-Path $fixture 'locked.dll'
 [IO.File]::WriteAllText($lockedPath, 'original')
 $lock = [IO.File]::Open($lockedPath, 'Open', 'ReadWrite', 'None')

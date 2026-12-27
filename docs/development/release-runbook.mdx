@@ -35,10 +35,10 @@ When the Windows PHP feed moves (including package revisions such as `8.3.36-1`)
 $env:TAURI_SIGNING_PRIVATE_KEY_PATH = "$env:USERPROFILE\.tauri\devstackbox.key"
 npm run build:release
 npm run finalize-release
-node scripts/verify-updater-artifact.mjs
+node scripts/verify-updater-artifact.mjs --metadata
 ```
 
-Supply the signing-key password through your private environment if required. Never commit or print key material. The build wrapper runs input verification, Tauri build and updater-artifact verification. It does not need MSI cleanup or termination of unrelated processes.
+Supply the signing-key password through your private environment if required. Never commit or print key material. The build wrapper runs input verification, Tauri build and updater-artifact verification. After finalization, verify the checksum file, Windows update manifests, WinGet entry and changelog against the signed installer. To check a staged copy, pass its installer path and its latest.json path after `--metadata`. This local check does not verify live update delivery.
 
 Finalization requires the exact installer bytes and signature. It generates release/notes-v0.1.23.md, both latest.json files, the changelog checksum and packaging metadata. Do not relabel previous hashes or signatures. Tauri updater signatures are separate from Windows Authenticode publisher signing.
 

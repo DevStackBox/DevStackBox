@@ -7,8 +7,30 @@ import path from "node:path";
 import { policy, exclusion, stagePhpMyAdmin, verifyStage } from "./stage-phpmyadmin.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { JSDOM } from "jsdom";
 
 const vendorFile = file => fs.readFileSync(new URL("../phpmyadmin/" + file, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+
+test("packaged Designer history renders a table name as a single text node", () => {
+  const { window } = new JSDOM("<body></body>", { runScripts: "outside-only" });
+  try {
+    Object.assign(window, {
+      AJAX: { registerOnload() {}, registerTeardown() {} },
+      Functions: { getImage: () => "" }, Messages: {}, themeImagePath: "",
+    });
+    window.eval(vendorFile("js/vendor/jquery/jquery.min.js"));
+    window.eval(vendorFile("js/dist/designer/history.js"));
+    const label = "Sales & <b>Notes</b>";
+    window.historyArray.push({
+      getTab: () => label, getColumnName: () => "quantity",
+      getType: () => "GroupBy", getAndOr: () => false,
+    });
+    window.document.body.innerHTML = window.DesignerHistory.display(0, 0);
+    const heading = window.document.querySelector("h3.tiger a");
+    assert.equal(heading.textContent, label);
+    assert.equal(heading.childElementCount, 0);
+  } finally { window.close(); }
+});
 
 test("reviewed phpMyAdmin files and WebAuthn validator survive a vendor refresh", () => {
   const pins = JSON.parse(fs.readFileSync(new URL("./phpmyadmin-security.json", import.meta.url)));

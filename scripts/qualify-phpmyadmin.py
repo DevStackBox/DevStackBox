@@ -1,6 +1,8 @@
 """Exercise the packaged login, token handling and navigation on disposable loopback services."""
 from http.cookiejar import CookieJar
 import os
+import json
+import re
 import secrets
 import shutil
 import socket
@@ -42,17 +44,29 @@ def check(base, tmp):
     secret = secrets.token_hex(20)
     shutdown_key = secrets.token_hex(20)
     init = tmp / "init.sql"
+    schema = (web / "sql/create_tables.sql").read_text(encoding="utf8")
+    tables = ["central_columns", "designer_settings", "userconfig"]
+    storage = ""
+    for table in tables:
+        name = "pma__" + table
+        definition = schema.split("CREATE TABLE IF NOT EXISTS " + chr(96) + name + chr(96), 1)[1].split(";", 1)[0]
+        storage += f"CREATE TABLE preview_meta.{name} " + re.sub(r"\s+", " ", definition) + ";\n"
     init.write_text(
+        "CREATE DATABASE preview_meta;\n" + storage +
         "CREATE DATABASE preview_test;\n"
         "CREATE TABLE preview_test.sample (id INT PRIMARY KEY);\n"
         f"CREATE USER 'viewer'@'localhost' IDENTIFIED BY '{secret}';\n"
         "GRANT SELECT, SHOW VIEW, INSERT ON preview_test.* TO 'viewer'@'localhost';\n"
+        "GRANT SELECT, INSERT, UPDATE ON preview_meta.* TO 'viewer'@'localhost';\n"
         f"CREATE USER 'fixture_stop'@'localhost' IDENTIFIED BY '{shutdown_key}';\n"
         "GRANT SHUTDOWN ON *.* TO 'fixture_stop'@'localhost';\n",
         encoding="ascii",
     )
     with (web / "config.inc.php").open("a", encoding="utf8") as config:
         config.write(f"\n$cfg['Servers'][1]['port'] = {sql_port};\n")
+        config.write("$cfg['Servers'][1]['pmadb'] = 'preview_meta';\n")
+        for table in tables:
+            config.write(f"$cfg['Servers'][1]['{table}'] = 'pma__{table}';\n")
     server = [mysql / "mysqld.exe", "--no-defaults", f"--basedir={mysql.parent}", f"--datadir={data}"]
     subprocess.run(server + ["--initialize"], check=True, timeout=120, cwd=tmp)
     db = subprocess.Popen(server + ["--no-monitor", "--bind-address=127.0.0.1", "--mysqlx=0",
@@ -132,6 +146,31 @@ def check(base, tmp):
                      "filename_template": "preview_test", "charset_of_file": "utf-8"})
         assert "INSERT INTO" in dump and "17392" in dump and "sample" in dump, "Expected SQL export"
         print("PASS SQL export with imported row")
+        def stored(query):
+            return subprocess.check_output(client[:-1] + [query], env={**os.environ, "MYSQL_PWD": secret},
+                                           timeout=10).decode().strip()
+
+        ajax = {**common, "ajax_request": "true"}
+        for value in ["Overview", "Editor's view"]:
+            visit("database/designer", {**ajax, "operation": "save_setting_value",
+                                       "index": "page", "value": value})
+            settings = stored("SELECT settings_data FROM preview_meta.pma__designer_settings")
+            assert settings and json.loads(settings)["page"] == value, "Designer settings mismatch"
+        print("PASS Designer insert and update")
+        for operation, attribute in [("add_new_column", "UNSIGNED"), ("edit_save", "UNSIGNED ZEROFILL")]:
+            visit("database/central-columns", {**ajax, operation: "1", "col_name": "quantity",
+                  "orig_col_name": "quantity", "col_type": "INT", "col_length": "10", "col_isNull": "0",
+                  "col_attribute": attribute, "col_extra": "", "col_default": "0",
+                  "col_default_sel": "USER_DEFINED", "collation": ""})
+            extra = stored("SELECT col_extra FROM preview_meta.pma__central_columns WHERE col_name='quantity'")
+            assert extra == "," + attribute, "Central column mismatch during " + operation
+        print("PASS central column insert and update")
+        preferences = visit("preferences/two-factor&server=1")
+        assert "2fa_configure" in preferences, "Two-factor setup form missing"
+        for key, expected in [("NavigationWidth", True), ("Console/Height", True), ("Other", False)]:
+            result = json.loads(visit("config/set", {**ajax, "key": key, "value": "270"}))
+            assert result["success"] is expected, key
+        print("PASS two-factor setup page and preference controls")
     finally:
         try:
             if http and http.poll() is None:

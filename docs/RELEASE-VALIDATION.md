@@ -8,8 +8,8 @@
 - Extracted desktop SHA-256 `AC2D52F474E2880C13A62A5444D1454EB3D79F261600DC9BDD224373A07436FD`
 - Windows x64 host. Ran `npm run build:release`, `npm run finalize-release` and `node scripts/verify-updater-artifact.mjs release/0.1.23-composer-mcp/DevStackBox_0.1.23_x64-setup.exe`. Updater signatures passed. Windows Authenticode remains unsigned. Finalization now refreshes the adjacent checksum after checking that the installer matches the release metadata.
 - Extracted with 7-Zip and compared all 4,880 declared resources byte for byte against a clean staging tree. Earlier smoke traffic had generated cache files in the staging directory. The repeatable web test now works on a temporary copy.
-- `npm run check:ci` passed 107 frontend tests, TypeScript and documentation coverage. `cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib` passed 106 with two integrations excluded by design. `npm run test:packaging` passed eight.
-- Created a qualification.marker in the extracted test copy. Ran `./scripts/test-database-workspace.ps1 -CandidateTree review-artifacts/vm23/fix-payload/mysql` with and without `-SqlZip review-artifacts/vm23/main-test.zip`. Both excluded integration tests passed on disposable profiles. `npm run test:php-cli` passed one. The five suites total 224 passing cases.
+- `npm run check:ci` passed 107 frontend tests, TypeScript and documentation coverage. `cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib` passed 106 with two integrations excluded by design. `npm run test:packaging` passed nine.
+- Created a qualification.marker in the extracted test copy. Ran `./scripts/test-database-workspace.ps1 -CandidateTree review-artifacts/vm23/fix-payload/mysql` with and without `-SqlZip review-artifacts/vm23/main-test.zip`. Both excluded integration tests passed on disposable profiles. `npm run test:php-cli` passed one. The five suites total 225 passing cases.
 
 ### phpMyAdmin 5.2.3 local changes
 
@@ -18,20 +18,38 @@ These are downstream changes. The upstream version remains 5.2.3. Review each ch
 | Advisory | Change and evidence |
 | --- | --- |
 | CVE-2026-119426 | Common rejects invalid POST tokens before reading the parsed SQL body. The isolated HTTP test observed 403 for normal and AJAX requests without a token and accepted a valid cookie login. |
-| CVE-2026-119427 and CVE-2026-119562 | Designer settings and central column properties use MySQL hex literals on insert and update. Source regression checks cover both paths. Exercise both features with configuration storage enabled before signing off. |
-| CVE-2026-119429 | The generic preference controller accepts only NavigationWidth and single-level Console preferences. PHP pattern tests cover allowed and rejected keys. Confirm the dedicated two-factor settings workflow separately. |
-| CVE-2026-119563 | Designer history encodes table names as text in source and distributed JavaScript. Both files passed source checks. Visual testing in Designer remains open. |
-| CVE-2026-119428 and CVE-2026-119561 | No setup directory in the staged package. Setup checks for a leftover validator before upgrading. The package includes the pinned WebAuthn validator. Test the installer refusal in a VM. |
+| CVE-2026-119427 and CVE-2026-119562 | Designer settings and central column properties use MySQL hex literals on insert and update. With configuration storage enabled on isolated MySQL, verified inserts and updates for both through HTTP and checked stored values independently. |
+| CVE-2026-119429 | The generic preference controller accepts only NavigationWidth and single-level Console preferences. PHP pattern tests cover allowed and rejected keys. Verified the two-factor setup form loads and allowed console and navigation preferences save while unrelated keys are refused. No authenticator was enrolled. |
+| CVE-2026-119563 | Designer history encodes table names as text in source and distributed JavaScript. Both files passed source checks. A JSDOM test ran the distributed renderer with packaged jQuery and confirmed the table label stays text without child markup. This was not a visual check of the full Designer. |
+| CVE-2026-119428 and CVE-2026-119561 | No setup directory in the staged package. Setup checks for a leftover validator before upgrading. The package includes the pinned WebAuthn validator. The compiled guard and the actual installer on the VM both refused a legacy validator and preserved it. |
 
 Run `python scripts/qualify-phpmyadmin.py review-artifacts/vm23/fix-payload` on the extracted tree. Verified loopback PHP, a disposable MySQL instance, cookie login as a limited account, structure, import and export page loads and graceful shutdown. Uploaded an SQL fixture, verified one inserted row independently through MySQL, then exported the table and found that row in the SQL dump. The first fixture left a MySQL monitor child. Stopped that disposable process, added no-monitor and explicit shutdown, and reran successfully.
 
 ### Local MCP
 
-Run `node scripts/qualify-mcp-ui.mjs review-artifacts/vm23/fix-payload/devstackbox.exe review-artifacts/vm23/fix-payload --clients` and repeat with `--interrupt-dump` instead of `--clients`. Codex discovered six tools. Claude Code connected. Scripted permissions, PHP edits, database creation, schema, backup and shutdown passed. The interruption run observed 1,482 bytes in a partial dump before termination. Restart rejected the repeated request, left no completed SQL file, and preserved the 64 MiB source payload. This covers one output write, not all actions or a second Windows account.
+Run `node scripts/qualify-mcp-ui.mjs review-artifacts/vm23/fix-payload/devstackbox.exe review-artifacts/vm23/fix-payload --clients` and repeat with `--interrupt-dump` instead of `--clients`. Codex discovered six tools. Claude Code connected. Scripted permissions, PHP edits, database creation, schema, backup and shutdown passed. The interruption run observed 1,482 bytes in a partial dump before termination. Restart rejected the repeated request, left no completed SQL file, and preserved the 64 MiB source payload. This covers termination during a backup write. Other action types require separate evidence.
+
+Separate guest isolation test. Built `cargo build --locked --offline --manifest-path src-tauri/Cargo.toml --example mcp_qualification` and verified the helper SHA-256 `526C2CCC623E4EF7A5B2DB841540A46335A277F11DAA8BDE61898BFD25F39D74`. An initial script used the reserved PowerShell HOME name and stopped before creating a user. After renaming that variable, a temporary standard account's relay exited with denial. The original owner successfully initialized protocol 2025-06-18 with the same invitation. The helper removed the temporary account and verified its absence. This exercises the shared pipe implementation in a debug test binary. The client tests above used the packaged desktop.
+
+### Windows 11 Enterprise Evaluation guest, 27 December
+
+Used the existing Hyper-V VM without checkpoints. Checked the installer digest before each installation and compared the desktop and seven security files to the extracted installer. Ran PHP syntax checks and checked Apache 2.4.72 and PHP 8.3.38. The guest already had Visual C++ 14.52.37025.0. This run cannot qualify first-time Microsoft runtime installation.
+
+| VM procedure | Result |
+| --- | --- |
+| Remove the previous build, save its profile separately, verify empty install and profile paths, run the candidate with /S | Passed. PATH registered and a disposable MySQL 8.4.13 instance returned the expected binary value and table status. |
+| Uninstall the exact candidate with /S | Passed twice. PATH removed. Site and profile markers and the database file remained. |
+| Install v0.1.22, initialize MySQL 8.4.11, run candidate /S /UPDATE and terminate setup once the site moves to _www_preserve | Observed exit -1 and the saved site. Manually restored preserved site and phpMyAdmin configuration before retry. The retry succeeded. No automatic rollback was demonstrated. |
+| Repeat v0.1.22 to v0.1.23 without termination | First attempt upgrade-102217790 failed. Subsequent probe saw a desktop hash mismatch. The launcher discarded the numeric exit code. No cause confirmed. Retry upgrade-102257257 succeeded without manual repair. |
+| Verify both upgraded profiles and restore the original QA profile | Site and profile markers, phpMyAdmin customization, binary value 00DEADBEEF01 and CHECK TABLE status OK on MySQL 8.4.13. Final verification restoreqa-102404624 passed. |
+
+The installed Composer PHAR reported 2.11.4 under bundled PHP in composer-102849903. In legacy-102854130 the helper placed an inert marker at phpmyadmin/setup/validate.php and started the verified installer with /S /UPDATE. It refused with code 1, leaving the executable digest, site and configuration markers and legacy file unchanged. The helper then moved the fixture outside the web root.
+
+Host regression command `powershell.exe -NoProfile -File scripts/test-nsis-upgrade-stop.ps1` passed legacy setup refusal, locked DLL refusal and retry during install and uninstall, and website preservation. These controlled lock cases do not establish the cause of the first direct-upgrade failure.
 
 ### Gates still open
 
-The installer and test scripts were transferred to the existing Windows 11 evaluation guest. No checkpoint was created. Require exact-build install, uninstall, upgrade, interrupted upgrade and recovery evidence, second-account isolation, the outstanding phpMyAdmin checks above, updater delivery qualification and publisher confirmation of [Microsoft runtime redistribution rights](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). Preserve separate evidence for any changed installer. Logs for this run are local under `review-artifacts/vm23/fix*`.
+Investigate the intermittent upgrade with preserved exit codes and installer diagnostics. Require updater delivery qualification and publisher confirmation of [Microsoft runtime redistribution rights](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). Preserve separate evidence for any changed installer. Logs for this run are local under `review-artifacts/vm23/fix*`.
 
 ## v0.1.23 Composer and Local MCP candidate • 26 December 2026
 
