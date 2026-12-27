@@ -1,6 +1,6 @@
 {
   "name": "devstackbox",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "description": "A lightweight, portable, open-source local development environment for PHP developers",
   "type": "module",
   "scripts": {
@@ -21,7 +21,7 @@
     "finalize-release": "node scripts/finalize-release.mjs --write-changelog",
     "release": "node scripts/verify-release.mjs",
     "check": "npm test && tsc --noEmit && node scripts/validate-docs.mjs && node scripts/verify-release.mjs",
-    "check:ci": "npm test && tsc --noEmit && node scripts/validate-docs.mjs",
+    "check:ci": "node --test scripts/installer-restart.check.mjs && npm test && tsc --noEmit && node scripts/validate-docs.mjs",
     "build:php-cli": "node scripts/build-php-cli.mjs",
     "test:php-cli": "node scripts/build-php-cli.mjs && node --test scripts/php-cli.check.mjs"
   },

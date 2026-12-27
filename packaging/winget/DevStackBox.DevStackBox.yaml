@@ -1,7 +1,7 @@
 # Submit to https://github.com/microsoft/winget-pkgs under manifests/d/DevStackBox/DevStackBox/
 # Update Version and InstallerSha256 on each release.
 PackageIdentifier: DevStackBox.DevStackBox
-PackageVersion: 0.1.23
+PackageVersion: 0.1.24
 PackageName: DevStackBox
 Publisher: Nomad Programmer
 License: MIT
@@ -9,6 +9,6 @@ ShortDescription: Free XAMPP alternative for Windows with PHP 8.3 and MySQL 8.4 
 Installers:
   - Architecture: x64
     InstallerType: exe
-    InstallerUrl: https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.23/DevStackBox_0.1.23_x64-setup.exe
-    InstallerSha256: FEE2883006C22B7DA4603861DF83B9AFDA896A7DE94763E1B4CF991FB967D3CE
+    InstallerUrl: https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.24/DevStackBox_0.1.24_x64-setup.exe
+    InstallerSha256: 3A2CBAD9C6D6807A3BF9D4D1DBDB904FC05AB2FC836883BD305F8A5A66819EFE
     Scope: machine

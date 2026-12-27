@@ -509,8 +509,12 @@ Function LocalHttpsPage
   Pop $0
   ${NSD_CreateCheckbox} 0 58u 100% 20u "Set up trusted local HTTPS (recommended)"
   Pop $LocalHttpsCheckbox
-  ${NSD_SetState} $LocalHttpsCheckbox $EnableLocalHttps
-  ${NSD_CreateLabel} 0 90u 100% 45u "Setup runs as your desktop user after files are installed. Windows may request certificate trust permission. The app reports verification or any repair needed under Apache > HTTPS."
+  ${If} $EnableLocalHttps == ""
+    ${NSD_Check} $LocalHttpsCheckbox
+  ${Else}
+    ${NSD_SetState} $LocalHttpsCheckbox $EnableLocalHttps
+  ${EndIf}
+  ${NSD_CreateLabel} 0 90u 100% 45u "DevStackBox sets up HTTPS when you first open the app. Windows may ask you to trust a certificate. Check Apache > HTTPS for the result."
   Pop $0
   nsDialogs::Show
 FunctionEnd
@@ -750,7 +754,8 @@ FunctionEnd
 !endif
 
 Function .onInit
-  StrCpy $EnableLocalHttps 1
+  ; Only LocalHttpsLeave records a user choice. Unattended installs leave it unset.
+  StrCpy $EnableLocalHttps ""
   !ifdef DEBUG_UPGRADE
     ; Inline bootstrap - no helpers, no System::Call - proves .onInit ran
     ClearErrors
@@ -937,7 +942,9 @@ Section Install
   DetailPrint ""
   DetailPrint "Installing Apache, MySQL, PHP, and phpMyAdmin..."
   {{#each resources}}
+  !if "{{this.[1]}}" != "desktop.owner"
     File /a "/oname={{this.[1]}}" "{{@key}}"
+  !endif
   {{/each}}
 
   DetailPrint ""
@@ -1032,6 +1039,8 @@ Section Install
   !insertmacro LogPhase 7 7 "Summary"
   !insertmacro InstallSummary
   !insertmacro LogDuration
+  ; Both Finish and /R must run only after the installation is unlocked.
+  !insertmacro DsbReleaseInstallation
 
   ; Auto close this page for passive mode
   ${If} $PassiveMode = 1

@@ -208,8 +208,8 @@ pub fn run() {
             let _ = ensure_phpmyadmin_config_inc();
             let _ = patch_phpmyadmin_config();
 
-            // Installer runs this in the interactive user's context. First launch is a
-            // fallback for a deferred installer handoff or a newly signed-in user.
+            // Only the desktop owner provisions the installer's HTTPS request.
+            // Running another owner during setup would race the updater restart.
             if crate::utils::paths::get_installation_path().join("https-autosetup").exists()
                 && !crate::commands::ssl::https_enabled()
             {

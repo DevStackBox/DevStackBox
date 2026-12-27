@@ -11,12 +11,20 @@ DevStackBox ships as a Windows NSIS installer. Administrator rights are required
 
 ## Download
 
-Starting with v0.1.23, setup includes the Microsoft Visual C++ x64 runtime used by Apache and PHP. If prompted, restart Windows and run setup again. For a missing VCRUNTIME140.dll on earlier versions, install or repair the [Microsoft x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe).
+Starting with v0.1.23, setup includes the Microsoft Visual C++ x64 runtime used by Apache and PHP. For a missing VCRUNTIME140.dll on earlier versions, install or repair the [Microsoft x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe).
 
 Get the latest **Windows x64 installer** from:
 
 - [devstackbox.com/download](https://www.devstackbox.com/download)
 - [GitHub Releases](https://github.com/DevStackBox/DevStackBox/releases/latest)
+
+## If Visual C++ asks you to restart Windows
+
+Code **3010** means the runtime installed successfully, but Windows needs a restart to finish replacing shared files. DevStackBox setup stops before replacing the application.
+
+1. Close setup, save your work and choose **Start → Power → Restart**.
+2. For an in-app update, reopen DevStackBox and go to **About → Check Updates**, then select **Download & Install**. For a manual installation, run the downloaded installer again.
+3. Check the version in **About**. If the same prompt returns after restarting Windows, keep the installer details and contact support before retrying. You do not need to uninstall DevStackBox or remove your databases.
 
 ## What the installer includes
 

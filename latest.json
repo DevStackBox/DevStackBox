@@ -1,12 +1,12 @@
 {
-  "version": "0.1.23",
-  "notes": "### Security\r\n\r\n- Patched the bundled phpMyAdmin 5.2.3 copy to reject POST requests with invalid session tokens, restrict preference updates, encode Designer and central column values for storage, and display Designer table names as text.\r\n- Setup stops if an old phpMyAdmin setup validator remains. Move the old setup folder outside all web roots before retrying the upgrade.\r\n\r\n### Changed\r\n\r\n- Updated Apache to 2.4.72, MySQL to 8.4.13.1 LTS, PHP to 8.3.38 and phpMyAdmin to 5.2.3. PHP 8.2, 8.4 and 8.5 remain optional downloads.\r\n- Reopening DevStackBox brings the existing window forward. The tray provides shortcuts to projects and service controls.\r\n- Improved shutdown handling for managed services and database operations. Back up your data before upgrading.\r\n- Bundled Composer 2.11.4 for project tasks. The Composer panel shows the working folder and whether PHP follows the default or uses a project-specific version.\r\n- Removed debug symbols from the installer.\r\n- Included the Microsoft Visual C++ x64 runtime so Apache and PHP can start on a clean Windows installation.\r\n- Added optional Local MCP for AI clients. Pair each session in Settings > Local MCP, select what to share and review each action before it runs.",
-  "pub_date": "2026-12-27T04:21:46.647Z",
+  "version": "0.1.24",
+  "notes": "### Fixed\n\n- Windows setup now lets the desktop app handle local HTTPS on first launch. Automatic updates preserve the existing HTTPS choice and start the app only once.\n- DevStackBox retries startup when a temporary process releases the installation and profile locks. A running desktop still receives repeated launches.\n- When Microsoft Visual C++ requires a Windows restart, setup explains how to resume the update before replacing any DevStackBox files.",
+  "pub_date": "2026-12-27T07:39:40.425Z",
   "platforms": {
     "windows-x86_64": {
-      "sha256": "FEE2883006C22B7DA4603861DF83B9AFDA896A7DE94763E1B4CF991FB967D3CE",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRMTM4U1RGRFJNV2dUdlNUZUdLTWY0NFF5YkRxb3R0ZS9DUnAySmx0ZUZVVnhRQjlZalgwWVlmRkRJckpSaExRQ0ZlbzlIbks5d3B6d0V4bndwb3prNWR5UU1oMTBib3dFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzA4NTM3CWZpbGU6RGV2U3RhY2tCb3hfMC4xLjIzX3g2NC1zZXR1cC5leGUKdkdZSnViSzIwVHJBbThsS0hSMllWMTJyTWxLUlY2RGhtZWNvMllPQnJhbFBlVDN5eEZ0RXlxVXVncldSYVlhRTArMkQ5V1I2Q1pKMjRxT3hyb05tQUE9PQo=",
-      "url": "https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.23/DevStackBox_0.1.23_x64-setup.exe"
+      "sha256": "3A2CBAD9C6D6807A3BF9D4D1DBDB904FC05AB2FC836883BD305F8A5A66819EFE",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRMTM4U1RGRFJNV2hrcUlZS0wrei9GWmRCTmRGQXFHSDhBWHcrSFRWa2Z3THJBZzNZS3NLNGtneDVKOFhxRXhXY3lVdGtkT1BJRk1PV1Z0YTBabXM1Zm1HbnpWN2N2d0FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzU2Nzk1CWZpbGU6RGV2U3RhY2tCb3hfMC4xLjI0X3g2NC1zZXR1cC5leGUKRmpYUm1Gd0pMM2QrSXRWTlREazdjOUlSeVlnZ2NmSCs0cmxFREQyQmM3RTZaeExOQmp2WU5kd1VyOGVrU2k1ZzRYM3dRT0pGQlQ3TVJsRVBzcnlTRFE9PQo=",
+      "url": "https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.24/DevStackBox_0.1.24_x64-setup.exe"
     }
   }
 }

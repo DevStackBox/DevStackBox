@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.24] - 2026-12-27
+
+### Fixed
+
+- Windows setup now lets the desktop app handle local HTTPS on first launch. Automatic updates preserve the existing HTTPS choice and start the app only once.
+- DevStackBox retries startup when a temporary process releases the installation and profile locks. A running desktop still receives repeated launches.
+- When Microsoft Visual C++ requires a Windows restart, setup explains how to resume the update before replacing any DevStackBox files.
+
+**Installer SHA-256:** `3A2CBAD9C6D6807A3BF9D4D1DBDB904FC05AB2FC836883BD305F8A5A66819EFE`
+
 ## [0.1.23] - 2026-12-27
 
 ### Security

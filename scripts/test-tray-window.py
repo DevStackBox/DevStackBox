@@ -24,15 +24,31 @@ def wait_for(condition, description, timeout=12):
     raise AssertionError(description)
 
 
-def check_window(executable, directory):
+def check_window(executable, directory, https_request=False, transient_owner=False):
     user32 = ctypes.windll.user32
     enum_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     program = directory / "devstackbox.exe"
     shutil.copyfile(executable, program)
     shutil.copyfile(Path(__file__).resolve().parents[1] / "desktop.owner", directory / "desktop.owner")
+    if https_request:
+        # Exercise the installer's deferred request without trusting a CA. The
+        # orphan-site guard must stop provisioning inside the desktop process.
+        config = directory / "profile" / "config"
+        config.mkdir(parents=True)
+        (config / "vhosts.json").write_text("[]")
+        (config / "ssl.conf").write_text("ServerName localhost\nServerName orphan.test\n")
+        (directory / "https-autosetup").touch()
     env = dict(os.environ, DEVSTACKBOX_DATA_DIR=str(directory / "profile"),
                WEBVIEW2_USER_DATA_FOLDER=str(directory / "webview"))
-    process = subprocess.Popen([str(program)], cwd=directory, env=env)
+    if transient_owner:
+        # Rust opens this file with share_mode(0). An open reader models a
+        # short-lived helper without touching the real installation or CA.
+        # Do not pre-create the profile. Setup may hold the lock on first launch.
+        with (directory / "desktop.owner").open("rb"):
+            process = subprocess.Popen([str(program)], cwd=directory, env=env)
+            time.sleep(1)
+    else:
+        process = subprocess.Popen([str(program)], cwd=directory, env=env)
 
     def relaunch(count=1):
         # Same executable and no arguments, as used by the Start menu shortcut.
@@ -70,6 +86,13 @@ def check_window(executable, directory):
         relaunch(6)
         main = wait_for(lambda: windows().get("Tauri Window"), "Missing main window")
         tray = wait_for(lambda: windows().get("tray_icon_app"), "Missing tray window")
+        if https_request:
+            error = config / "https-setup-error.txt"
+            wait_for(lambda: error.exists() and "orphan.test" in error.read_text(encoding="utf-8"),
+                     "Desktop did not process the HTTPS request")
+            assert not (config / "https-enabled").exists()
+            assert not (config / "https" / "ca").exists()
+            assert "#32770" not in windows(), "Unexpected desktop dialog during startup"
 
         # tray-icon 0.27.0 registers 6002 as the shell notification callback.
         # WM_LBUTTONDOWN, WM_LBUTTONUP and WM_LBUTTONDBLCLK follow Explorer's sequence.
@@ -129,9 +152,14 @@ def check_window(executable, directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
+    parser.add_argument("--https-request", action="store_true",
+                        help="Test deferred installer HTTPS setup with a guarded disposable profile")
+    parser.add_argument("--transient-owner", action="store_true",
+                        help="Hold the installation marker for the first second of startup")
     args = parser.parse_args()
     if os.name != "nt":
         parser.error("This test needs Windows Explorer.")
     with tempfile.TemporaryDirectory(prefix="dsb-tray-window-",ignore_cleanup_errors=True) as sandbox:
-        check_window(args.executable.resolve(strict=True), Path(sandbox))
+        check_window(args.executable.resolve(strict=True), Path(sandbox), args.https_request,
+                     args.transient_owner)
     print("PASS: repeated launches, hidden, minimized, visible and maximized activation and native context menu")

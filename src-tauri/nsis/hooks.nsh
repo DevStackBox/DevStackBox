@@ -437,6 +437,19 @@ FunctionEnd
 ; Require an idle installation before registry changes, preservation or file copy.
 !define DSB_VC_HELPER "${__FILEDIR__}\vc-runtime.ps1"
 !define DSB_VC_PACKAGE "${__FILEDIR__}\..\..\packaging\vc-runtime\VC_redist.x64.exe"
+!macro RequireWindowsRestart
+  DetailPrint "Microsoft Visual C++ installed. Restart Windows before retrying DevStackBox setup (3010)."
+  ${If} ${FileExists} "$INSTDIR\devstackbox.exe"
+    MessageBox MB_OK|MB_ICONINFORMATION "Microsoft Visual C++ was updated. Windows needs a restart before DevStackBox can update.$\r$\n$\r$\nYour current version is still installed. Save your work and restart Windows. Then open DevStackBox, go to About and check for updates again, or run the installer again." /SD IDOK
+  ${Else}
+    MessageBox MB_OK|MB_ICONINFORMATION "Microsoft Visual C++ was installed. Windows needs a restart before DevStackBox can install.$\r$\n$\r$\nSave your work, restart Windows, then run this installer again." /SD IDOK
+  ${EndIf}
+  ; This prerequisite succeeded. Do not show a generic installation failure,
+  ; copy payload files, or run the updater's success callback.
+  SetErrorLevel 3010
+  Quit
+!macroend
+
 !macro EnsureVisualCppRuntime
   InitPluginsDir
   DetailPrint "Checking Microsoft Visual C++ x64 runtime..."
@@ -445,11 +458,33 @@ FunctionEnd
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\vc-runtime.ps1"'
   Pop $R0
   ${If} $R0 == 3010
-    MessageBox MB_OK|MB_ICONEXCLAMATION "The Visual C++ runtime requires a restart. Restart Windows and run DevStackBox setup again." /SD IDOK
-    SetErrorLevel 3010
-    Abort
+    !insertmacro RequireWindowsRestart
   ${ElseIf} $R0 != 0
     MessageBox MB_OK|MB_ICONSTOP "Setup could not verify the Microsoft Visual C++ x64 runtime. Install or repair it from https://aka.ms/vc14/vc_redist.x64.exe and retry." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+!macroend
+
+; Share the desktop's exclusive marker across the entire payload replacement.
+; The handle is not inherited. On failure Windows releases it when setup exits.
+Var DsbOwnerHandle
+!define DSB_OWNER_FILE "${__FILEDIR__}\..\..\desktop.owner"
+!macro DsbAcquireInstallation
+  System::Call 'kernel32::CreateFileW(w "$INSTDIR\desktop.owner", i 0x80000000, i 0, p 0, i 3, i 0x80, p 0) p.r0'
+  ${If} $0 == -1
+  ${OrIf} $0 == 0
+    MessageBox MB_OK|MB_ICONSTOP "Setup could not lock the installation. Quit DevStackBox from the system tray, wait for any other setup to finish and try again." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+  StrCpy $DsbOwnerHandle $0
+!macroend
+
+!macro DsbReleaseInstallation
+  StrCpy $0 $DsbOwnerHandle
+  System::Call 'kernel32::CloseHandle(p r0) i.r0'
+  ${If} $0 != 1
     SetErrorLevel 1
     Abort
   ${EndIf}
@@ -465,6 +500,11 @@ FunctionEnd
   ${EndIf}
   !insertmacro StopServicesBeforeUpgrade
   !insertmacro EnsureVisualCppRuntime
+  ; Bootstrap the marker on fresh installs and older installations only.
+  SetOverwrite off
+  File "/oname=desktop.owner" "${DSB_OWNER_FILE}"
+  SetOverwrite on
+  !insertmacro DsbAcquireInstallation
   ; Remove a stale per-user uninstall entry left by earlier builds when this
   ; product migrates to a machine-wide install. Match the exact install path
   ; so another per-user installation can never be removed accidentally.
@@ -544,12 +584,16 @@ FunctionEnd
   ${If} $R0 != 0
     MessageBox MB_ICONEXCLAMATION "PHP PATH registration failed. The app can still run PHP. Add $INSTDIR\bin to PATH manually and open a new terminal."
   ${EndIf}
-  ${If} $EnableLocalHttps = 1
+  ; The desktop owner consumes the marker. Launching a second process here
+  ; races both the updater's /R restart and the interactive Finish button.
+  ; Silent and passive updates skip the checkbox. Preserve the existing choice.
+  ${If} $EnableLocalHttps == ""
+    DetailPrint "Keeping the existing local HTTPS preference."
+  ${ElseIf} $EnableLocalHttps = 1
     FileOpen $R0 "$INSTDIR\https-autosetup" w
     FileWrite $R0 "Trusted local HTTPS requested during installation."
     FileClose $R0
-    DetailPrint "Preparing local HTTPS for the desktop user. Check Apache > HTTPS in the app for the verified result."
-    nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "--setup-local-https"
+    DetailPrint "DevStackBox will prepare local HTTPS on first launch. Check Apache > HTTPS for the result."
   ${Else}
     Delete "$INSTDIR\https-autosetup"
     DetailPrint "Automatic local HTTPS setup was not selected."
