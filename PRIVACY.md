@@ -15,8 +15,8 @@ DevStackBox runs on your computer. Project files and databases are stored locall
 | Manual check or enabled automatic update checks | GitHub Releases API | Show latest version |
 | You install an update | GitHub release downloads | Download the installer and verify its updater signature |
 | Check or download PHP | Official PHP release services | Find versions and fetch selected builds |
-| Composer audit or install (v0.1.23 preview) | Configured repositories and advisory providers | Check packages or fetch dependencies. Audit can send package names and versions. |
-| Local MCP (v0.1.23 preview) | A paired client on this PC | Access depends on session permissions. The client may forward results to its AI provider. Disconnect in Settings to end access. |
+| Composer audit or install (v0.1.23) | Configured repositories and advisory providers | Check packages or fetch dependencies. Audit can send package names and versions. |
+| Local MCP (v0.1.23) | A paired client on this PC | Access depends on session permissions. The client may forward results to its AI provider. Disconnect in Settings to end access. |
 | Normal use | None | Stack runs offline |
 
 ## Data locations
