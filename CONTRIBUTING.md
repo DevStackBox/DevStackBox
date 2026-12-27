@@ -83,9 +83,9 @@ Follow [docs/development/coding-standards.mdx](docs/development/coding-standards
 - **Components**: Keep components small and focused
 - **i18n**: All user-facing text must use `t()` from i18next
 
-### Copilot Best Practices
+### AI coding assistants
 
-See [.github/copilot-instructions.md](.github/copilot-instructions.md) for detailed GitHub Copilot usage guidelines.
+See [DEVSTACKBOX.md](DEVSTACKBOX.md) for runtime discovery, project setup and database guidance to give an AI coding tool.
 
 ## 🔧 Key Features to Implement
 
