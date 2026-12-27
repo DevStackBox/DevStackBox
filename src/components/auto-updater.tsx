@@ -120,7 +120,8 @@ export function AutoUpdater({ mode = "button" }: AutoUpdaterProps) {
   const primaryButtonLabel = usePrimaryButtonLabel();
 
   if (mode === "indicator") {
-    if (!updateAvailable) return null;
+    // The persistent header owns the single dialog, including on About.
+    if (!updateAvailable || !updateInfo?.version) return null;
 
     const tooltip = updateInfo?.version
       ? `DevStackBox v${updateInfo.version} ${t("updater.available", "available")} - ${t("updater.clickToUpdate", "click to update")}`
@@ -147,7 +148,7 @@ export function AutoUpdater({ mode = "button" }: AutoUpdaterProps) {
   }
 
   const handleButtonClick = () => {
-    if (readyToInstall || updateAvailable || downloading || checkError) {
+    if (updateAvailable && updateInfo?.version) {
       openUpdateDialog();
     } else {
       void checkForUpdates(true);
@@ -178,6 +179,9 @@ export function AutoUpdater({ mode = "button" }: AutoUpdaterProps) {
     buttonLabel = t("updater.checkingForUpdates", "Checking...");
     ButtonIcon = RefreshCw;
     buttonVariant = "outline";
+  } else if (checkError) {
+    buttonLabel = t("updater.retryCheck", "Retry check");
+    ButtonIcon = RefreshCw;
   } else {
     buttonLabel = t("updater.checkUpdates", "Check Updates");
     ButtonIcon = RefreshCw;
@@ -185,20 +189,15 @@ export function AutoUpdater({ mode = "button" }: AutoUpdaterProps) {
   }
 
   return (
-    <>
-      <Button
-        variant={buttonVariant}
-        size="sm"
-        onClick={handleButtonClick}
-        disabled={checking}
-      >
-        <ButtonIcon
-          className={`h-4 w-4 mr-2 ${checking ? "animate-spin" : ""}`}
-        />
-        {buttonLabel}
-      </Button>
-      <UpdateDialog />
-    </>
+    <Button
+      variant={buttonVariant}
+      size="sm"
+      onClick={handleButtonClick}
+      disabled={checking}
+    >
+      <ButtonIcon className={`h-4 w-4 mr-2 ${checking ? "animate-spin" : ""}`} />
+      {buttonLabel}
+    </Button>
   );
 }
 

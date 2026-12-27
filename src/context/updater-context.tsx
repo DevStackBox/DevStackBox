@@ -190,12 +190,13 @@ export function UpdaterProvider({ children }: { children: ReactNode }) {
           const dismissedVersion = localStorage.getItem(
             "devstackbox.dismissedUpdate",
           );
-          if (dismissedVersion !== meta.version) {
+          if (showNotification || dismissedVersion !== meta.version) {
             setShowDialog(true);
           }
         } else {
           setUpdateInfo(null);
           setUpdateAvailable(false);
+          setShowDialog(false);
           setReadyToInstall(false);
           if (showNotification)
             toast({
