@@ -47,9 +47,19 @@ The installed Composer PHAR reported 2.11.4 under bundled PHP in composer-102849
 
 Host regression command `powershell.exe -NoProfile -File scripts/test-nsis-upgrade-stop.ps1` passed legacy setup refusal, locked DLL refusal and retry during install and uninstall, and website preservation. These controlled lock cases do not establish the cause of the first direct-upgrade failure.
 
+### QA8 repeat upgrades
+
+Ran two more v0.1.22 to v0.1.23 upgrades with separate MySQL 8.4.11 data directories and the app closed. Both installers returned zero in each round. Both upgrades passed without retry. Site and profile markers, the phpMyAdmin configuration digest and the binary row survived. The original QA profile was restored and verified on MySQL 8.4.13. The final guest result at 10:38:32 was `DONE QA8 two upgrades, original profile 8.4.13 00DEADBEEF01 dsbqual.t check status OK retried=False`. See guest `C:\DSBQA\results.txt` and local `review-artifacts/vm23/rounds8.ps1` and `phases.log`. The first failure did not recur.
+
+### Distribution checks
+
+The publisher confirmed [Microsoft runtime redistribution rights](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) on 27 December. `powershell.exe -NoProfile -File scripts/test-vc-runtime.ps1` verified Microsoft Visual C++ x64 14.52.37025 and rejected a corrupted copy.
+
+`node scripts/verify-updater-artifact.mjs --metadata release/0.1.23-composer-mcp/DevStackBox_0.1.23_x64-setup.exe release/0.1.23-composer-mcp/latest.json` verified the local checksum, update manifests, WinGet metadata and changelog. A deliberately stale manifest failed validation. The live update feed still served 0.1.22 during qualification.
+
 ### Gates still open
 
-Investigate the intermittent upgrade with preserved exit codes and installer diagnostics. Require updater delivery qualification and publisher confirmation of [Microsoft runtime redistribution rights](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). Preserve separate evidence for any changed installer. Logs for this run are local under `review-artifacts/vm23/fix*`.
+The original upgrade failure remains unexplained. Capture the installer exit code, running processes and preservation paths on any recurrence. Interrupted setup required assisted recovery. Review that risk and the unsigned Windows installer before distribution. Verify live updater delivery when the candidate is available. Any changed installer requires its own qualification. Local evidence is under `review-artifacts/vm23/`.
 
 ## v0.1.23 Composer and Local MCP candidate • 26 December 2026
 
