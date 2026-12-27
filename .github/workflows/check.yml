@@ -5,6 +5,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch bundled PHP for Composer integration tests
+        shell: pwsh
+        run: |
+          git lfs pull --include="php/8.3/**" --exclude=""
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $pointer = git show HEAD:php/8.3/php.exe
+          if (($pointer -join "`n") -notmatch 'oid sha256:([0-9a-f]{64})') { throw 'Missing PHP LFS digest' }
+          if ((Get-FileHash -LiteralPath php/8.3/php.exe).Hash -ne $Matches[1]) { throw 'Bundled PHP failed integrity check' }
+          & ./php/8.3/php.exe -n -v
       - uses: actions/setup-node@v4
         with:
           node-version: 24
