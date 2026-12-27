@@ -187,6 +187,7 @@
     "available": "available",
     "clickToUpdate": "click to update",
     "checkFailed": "Could not check for updates",
+    "retryCheck": "Retry check",
     "downloadFailed": "Failed to download update",
     "preparing": "Preparing update (backup and stopping services)...",
     "preparingShort": "Preparing…",

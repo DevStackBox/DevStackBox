@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- After a connection failure, choose **Retry check** on the About page to check for updates again without restarting DevStackBox. The download dialog opens only when a new version is available.
+
 ## [0.1.24] - 2026-12-27
 
 ### Fixed
