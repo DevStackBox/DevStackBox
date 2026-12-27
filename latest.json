@@ -4,6 +4,7 @@
   "pub_date": "2026-12-27T04:21:46.647Z",
   "platforms": {
     "windows-x86_64": {
+      "sha256": "FEE2883006C22B7DA4603861DF83B9AFDA896A7DE94763E1B4CF991FB967D3CE",
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRMTM4U1RGRFJNV2dUdlNUZUdLTWY0NFF5YkRxb3R0ZS9DUnAySmx0ZUZVVnhRQjlZalgwWVlmRkRJckpSaExRQ0ZlbzlIbks5d3B6d0V4bndwb3prNWR5UU1oMTBib3dFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzA4NTM3CWZpbGU6RGV2U3RhY2tCb3hfMC4xLjIzX3g2NC1zZXR1cC5leGUKdkdZSnViSzIwVHJBbThsS0hSMllWMTJyTWxLUlY2RGhtZWNvMllPQnJhbFBlVDN5eEZ0RXlxVXVncldSYVlhRTArMkQ5V1I2Q1pKMjRxT3hyb05tQUE9PQo=",
       "url": "https://github.com/DevStackBox/DevStackBox/releases/download/v0.1.23/DevStackBox_0.1.23_x64-setup.exe"
     }

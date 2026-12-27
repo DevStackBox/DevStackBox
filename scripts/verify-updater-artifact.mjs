@@ -42,6 +42,7 @@ if (process.argv.includes("--metadata")) {
   assert.equal(read(installer + ".sha256"), digest + "  " + name, "Stale checksum file");
   const manifest = JSON.parse(read("latest.json"));
   assert.equal(manifest.version, version);
+  assert.equal(manifest.platforms["windows-x86_64"].sha256, digest, "Stale installer SHA-256");
   assert.equal(manifest.platforms["windows-x86_64"].url, url);
   assert.equal(manifest.platforms["windows-x86_64"].signature, signatureText);
   assert.ok(Number.isFinite(Date.parse(manifest.pub_date)));

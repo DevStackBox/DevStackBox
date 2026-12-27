@@ -61,6 +61,7 @@ $latestJson = [ordered]@{
     pub_date = $pubDate
     platforms = [ordered]@{
         "windows-x86_64" = [ordered]@{
+            sha256    = (Get-FileHash -LiteralPath $exeFile.FullName -Algorithm SHA256).Hash
             signature = $signature
             url       = $downloadUrl
         }

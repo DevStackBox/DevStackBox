@@ -2,7 +2,7 @@
 
 ## v0.1.23 local phpMyAdmin security revision • 27 December 2026
 
-**Hold public distribution.** This installer supersedes the 26 December candidate. Its VM results cannot be inherited from that build.
+**Approved for publication with documented limitations.** This installer supersedes the 26 December candidate. Its VM results cannot be inherited from that build.
 
 - Installer SHA-256 `FEE2883006C22B7DA4603861DF83B9AFDA896A7DE94763E1B4CF991FB967D3CE`
 - Extracted desktop SHA-256 `AC2D52F474E2880C13A62A5444D1454EB3D79F261600DC9BDD224373A07436FD`
@@ -51,19 +51,41 @@ Host regression command `powershell.exe -NoProfile -File scripts/test-nsis-upgra
 
 Ran two more v0.1.22 to v0.1.23 upgrades with separate MySQL 8.4.11 data directories and the app closed. Both installers returned zero in each round. Both upgrades passed without retry. Site and profile markers, the phpMyAdmin configuration digest and the binary row survived. The original QA profile was restored and verified on MySQL 8.4.13. The final guest result at 10:38:32 was `DONE QA8 two upgrades, original profile 8.4.13 00DEADBEEF01 dsbqual.t check status OK retried=False`. See guest `C:\DSBQA\results.txt` and local `review-artifacts/vm23/rounds8.ps1` and `phases.log`. The first failure did not recur.
 
+### Extracted payload comparison with bbf5d11
+
+Extracted the main release installer again with 7-Zip and compared the files against Git blobs and LFS object digests and sizes. The local file-level inventory is `review-artifacts/vm23/payload-vs-head.csv`. The comparison used the committed phpMyAdmin exclusion policy and mapped config.inc.php and devstackbox-theme.inc.php to the two tracked templates in config/.
+
+| Component | Shipped | Exact Git bytes | LFS content | Only CRLF/LF differences |
+| --- | ---: | ---: | ---: | ---: |
+| phpMyAdmin | 3521 | 3519 | 0 | 2 |
+| PHP 8.3 | 85 | 13 | 68 | 4 |
+| Apache | 999 | 927 | 52 | 20 |
+| MySQL | 262 | 148 | 107 | 7 |
+| Composer | 2 | 2 | 0 | 0 |
+
+All 795 policy exclusions were absent. No other omissions, extra files or content mismatches occurred in these five components. The compiled desktop and PHP launcher matched the prior VM reference extraction. This comparison does not establish a reproducible build of compiled executables.
+
+### Scope of Windows evidence
+
+Historical `rollback-202006853` verified an older Hyper-V checkpoint after restoration. It provides no evidence of installer rollback. For the current candidate the helper manually recovered preserved files and retried setup. QA8 covered normal upgrades only.
+
+**Accepted known gap for v0.1.23 by publisher decision.** Setup uses per-machine installation and requires elevation. The temporary standard account tested MCP isolation only. Installation initiated by a standard account with separate administrator credentials, followed by first launch and service use under that standard account, remains unqualified. Check which account receives configuration and whether services, projects, PHP and Composer work without running the desktop elevated.
+
+For a replacement artifact without checkpoints, record new installer and desktop hashes, refresh the guest verification inputs and use a disposable profile with the original QA data saved separately. Verify clean app installation and uninstall, then seed v0.1.22 independently for normal and interrupted upgrades. Verify the site, configuration, binary database value and table status after each recovery. Record any manual intervention. Restore and verify the original profile at the end. A reinstall of v0.1.22 with separately saved compatible data is a separate recovery test. Never start older MySQL directly against an upgraded data directory.
+
 ### Distribution checks
 
 The publisher confirmed [Microsoft runtime redistribution rights](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) on 27 December. `powershell.exe -NoProfile -File scripts/test-vc-runtime.ps1` verified Microsoft Visual C++ x64 14.52.37025 and rejected a corrupted copy.
 
 `node scripts/verify-updater-artifact.mjs --metadata release/0.1.23-composer-mcp/DevStackBox_0.1.23_x64-setup.exe release/0.1.23-composer-mcp/latest.json` verified the local checksum, update manifests, WinGet metadata and changelog. A deliberately stale manifest failed validation. The live update feed still served 0.1.22 during qualification.
 
-### Gates still open
+### Accepted risks and post-publication verification
 
-The original upgrade failure remains unexplained. Capture the installer exit code, running processes and preservation paths on any recurrence. Interrupted setup required assisted recovery. Review that risk and the unsigned Windows installer before distribution. Verify live updater delivery when the candidate is available. Any changed installer requires its own qualification. Local evidence is under `review-artifacts/vm23/`.
+The original upgrade failure remains unexplained. Capture the installer exit code, running processes and preservation paths on any recurrence. Interrupted setup required assisted recovery. The publisher accepted assisted recovery and deferred Windows Authenticode signing. See the [recovery procedure and v0.1.22 fallback](https://www.devstackbox.com/download#upgrade-recovery). Verify live updater delivery after publication. Any changed installer requires its own qualification. Local evidence is under `review-artifacts/vm23/`.
 
 ## v0.1.23 Composer and Local MCP candidate • 26 December 2026
 
-**Hold public distribution.** Application source 9b42d93, Windows x64. The later test and documentation edits do not change the packaged app.
+**Approved for publication with documented limitations.** Application source 9b42d93, Windows x64. The later test and documentation edits do not change the packaged app.
 
 - Installer SHA-256 65E1877584639EC48207BD3B90B11707D0B762F3C14EEC40890D39F54ECEAA1D
 - Installed desktop SHA-256 09147F4332D06FADC5D7F24620B1622362028B1B6EAA0DF7E727FCF46DD2B428
@@ -108,7 +130,7 @@ Installer SHA-256 C496FD132B65180907C45EDDF232FA148FCDF442521A0D349F0B5FDF995FD5
 
 ## v0.1.23 local candidate - 26 December 2026
 
-**Hold public distribution.** Tested on Windows x64 with disposable profiles and loopback ports. The installed working environment was left running. No public release, website deployment or signing credential changes.
+**Approved for publication with documented limitations.** Tested on Windows x64 with disposable profiles and loopback ports. The installed working environment was left running. No public release, website deployment or signing credential changes.
 
 ### Attended MCP installer
 

@@ -10,9 +10,9 @@
 
 [Run two PHP versions side by side on Windows](docs/getting-started/multiple-php-versions-windows.mdx). Verify each website in the browser and compare it with the global PHP command. [Watch the 21-second demo](https://www.devstackbox.com/community#two-php-versions).
 
-## v0.1.23 preview
+## v0.1.23
 
-The table describes the release candidate. The [public download](https://www.devstackbox.com/download) follows GitHub Releases.
+[Download for Windows](https://www.devstackbox.com/download) or [recover an interrupted upgrade](https://www.devstackbox.com/download#upgrade-recovery).
 
 - [Composer](docs/user-guide/php.mdx#composer) runs project tasks with the saved folder and PHP selection.
 - [Local MCP](docs/user-guide/settings.mdx#local-mcp) lets you share selected projects with a trusted AI client and review each proposed action.

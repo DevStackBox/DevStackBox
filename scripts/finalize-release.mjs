@@ -201,6 +201,7 @@ function main() {
     const manifest = {
       version, notes: stripShaFromSection(section).trim(), pub_date: new Date().toISOString(),
       platforms: { "windows-x86_64": {
+        sha256: actual,
         signature: readFileSync(`${process.env.RELEASE_INSTALLER_PATH?.trim() || defaultInstallerPath()}.sig`, "utf8").trim(),
         url: `https://github.com/DevStackBox/DevStackBox/releases/download/v${version}/${installerName}`,
       } },
