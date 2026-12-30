@@ -66,17 +66,29 @@ Your client may send shared data to its AI provider. Treat the invitation JSON a
 
 ## Frequently asked
 
-**Does this expose my machine to the internet?** No. There is no network listener. The transport is a local named pipe and the client must run as you, on the same computer.
+### Does this expose my machine to the internet?
 
-**Does it run when DevStackBox is closed?** No. Closing the app ends every session.
+No. There is no network listener. The transport is a local named pipe and the client must run as you, on the same computer.
 
-**Which clients work?** Any client that launches a local stdio MCP server. Claude Code and VS Code have both been exercised against it.
+### Does it run when DevStackBox is closed?
 
-**Can an AI client edit my code?** Not through this server. Code editing stays in your editor; the MCP integration covers DevStackBox operations.
+No. Closing the app ends every session.
 
-**Can it change PHP or start services without asking?** No. Those are action requests, each needing **Approve once** inside 60 seconds.
+### Which clients work?
 
-**What if a request times out?** Check the local result before retrying, and reuse the same `request_id`.
+Any client that launches a local stdio MCP server. Claude Code and VS Code have both been exercised against it.
+
+### Can an AI client edit my code?
+
+Not through this server. Code editing stays in your editor; the MCP integration covers DevStackBox operations.
+
+### Can it change PHP or start services without asking?
+
+No. Those are action requests, each needing **Approve once** inside 60 seconds.
+
+### What if a request times out?
+
+Check the local result before retrying, and reuse the same `request_id`.
 
 ## Related
 
