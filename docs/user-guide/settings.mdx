@@ -7,38 +7,11 @@ description: "Configure startup, language, appearance and updates, and find supp
 
 ## Local MCP
 
-Available in v0.1.23. Open the fourth Settings tab, after **Import from XAMPP**. If you see only three tabs, check **About** and the [release notes](https://www.devstackbox.com/changelog). v0.1.22 does not include Local MCP. Access starts off.
+Available in v0.1.23. Open the fourth Settings tab, after **Import from XAMPP**. If you see only three tabs, check **About** and the [release notes](https://www.devstackbox.com/changelog). Access starts off.
 
-In **Settings → Local MCP**, choose **Set up a connection**. Copy the one-time JSON into a trusted local client that supports stdio MCP servers. Keep DevStackBox open. Start the client and return to Settings within two minutes. Match the last eight characters of the invitation and approve only the permissions you need. Decline unexpected connections. A helper process ID cannot verify the identity of an editor.
+Choose **Set up a connection**, copy the one-time JSON into a trusted local client that supports stdio MCP servers, keep DevStackBox open, and return here within two minutes to match the invitation and approve permissions. Choose **Disconnect** or **Disconnect all** to revoke access; each connection ends after an hour at most.
 
-- Access starts off. Use a trusted client and pair each new session yourself. No remote server or persistent permission is required.
-- **Allow action requests** lets the client propose an operation. Check the target and value, then choose **Approve once** or **Decline** within 60 seconds. Changing services may interrupt work. Composer and live checks can execute project code. A schema request shares table names and statistics. Disconnecting cannot undo an approved operation.
-- Clients calling request_local_action must generate a unique request_id of 32 lowercase hexadecimal characters and reuse it for retries. DevStackBox records the ID and outcome under mcp-receipts-v1 in the local profile. A repeated ID cannot run again while the receipt exists. If the outcome is unknown, inspect the affected service, project or database before deciding whether another action is needed. Never retry automatically.
-- **Apache and MySQL status** shares cached running states and their age. An unknown value means no reliable observation is available.
-- Select projects to share their IDs, hostnames, enabled states, HTTPS configuration and whether the web folder exists. Health checks do not request a page. Paths, credentials and database contents stay private. Your client may send shared data to its AI provider.
-- Choose **Disconnect** or **Disconnect all** to revoke access. Each connection ends after an hour at most. Remove expired entries from your client and generate a new configuration to reconnect.
-
-Runtime access shares all local PHP branches and their installation status through `list_php_runtimes`. Combining it with project access allows `get_project_environment_report` for those projects, including PHP selection and Composer availability. A missing or unverifiable installation receipt can cause a version to appear unknown. Project access alone allows `list_projects` and `get_project_health`. Service access allows `get_stack_status`.
-
-### Approve individual actions
-
-Read access alone cannot change your stack. To try attended actions, check **Allow action requests** when connecting. Keep **Settings → Local MCP** open while the client calls `request_local_action`. Review the session, action, target and value. Choose **Approve once** or **Decline** within 60 seconds. Send one request at a time. Disconnecting or cancelling does not undo work already approved. If a client times out, check the local result before retrying.
-
-| Request | Required access in addition to action requests |
-| --- | --- |
-| `start`, `stop`, `restart` with apache or mysql, `ports`, `apache_config`, `log_summary` | Apache and MySQL status. Log summaries share counts of keywords only. |
-| `register_project` with a new .test hostname | Apache and MySQL status. Select a folder locally and check the public web root before confirming. Connect again to share the new project. |
-| `live_check` | Selected project. Requests can execute application code. |
-| `project_https` | Selected project and stack access. Manage certificate trust separately. |
-| `project_php`, `composer` | Selected project and runtime access. Pass a branch or default for PHP, or validate, platform or install for Composer. |
-| `extensions`, `extension_on`, `extension_off`, `download_php`, `php_limits`, `apply_import_limits` | Runtime access. Extension edits affect the default branch. Review changes and restart Apache when appropriate. |
-| `database_schema`, `create_database`, `backup_database` | Approve the named local database individually. Schema shares object names and statistics. Backups stay on disk. |
-| `open_workflow` | Opens a local workspace for projects, HTTPS, php.ini, database accounts, imports, exports or restores. Complete the operation manually. |
-
-For a first test, ask your client to request `ports` and decline it. Request it again and approve once. A port already in use may belong to a running service. No arbitrary SQL or shell command is accepted. Never paste database passwords or private keys into the client.
-
-
-Open **Settings → General**. Changes have different activation times; follow the hint beside each setting.
+For the tools a client can call, the approval flow, request receipts and the full security model, see [Local MCP for AI clients](local-mcp).
 
 ## Appearance and language
 

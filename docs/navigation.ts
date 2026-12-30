@@ -39,6 +39,7 @@ export const docsNav: NavSection[] = [
       { title: "Full backup and restore", slug: "user-guide/full-backup" },
       { title: "Logs", slug: "user-guide/logs" },
       { title: "Terminal", slug: "user-guide/terminal" },
+      { title: "Local MCP for AI clients", slug: "user-guide/local-mcp" },
       { title: "Security checks", slug: "user-guide/security" },
       { title: "Settings, tray and About", slug: "user-guide/settings" },
       { title: "XAMPP migration", slug: "user-guide/xampp-migration" },

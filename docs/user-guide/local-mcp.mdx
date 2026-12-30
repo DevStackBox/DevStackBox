@@ -1,0 +1,85 @@
+---
+title: "Local MCP server for AI clients"
+description: "Connect Claude Code, VS Code or another MCP client to your local Windows PHP stack. Attended pairing, per-action approval, no network listener."
+---
+
+# Local MCP server for AI clients
+
+DevStackBox includes an opt-in **Model Context Protocol (MCP) server** so an AI coding client can read your local PHP stack and request changes you approve. It is off until you pair a client yourself.
+
+Available since **v0.1.23**. Open **Settings → Local MCP**, the fourth tab after **Import from XAMPP**. If you see only three tabs, check **About** for your version.
+
+## What it is, in one paragraph
+
+Most MCP servers are network services. This one is not. DevStackBox exposes a **local Windows named pipe**, created only after you generate a single-use invitation, scoped to your Windows account and logon session. There is no listening TCP port, no remote endpoint, no background server at startup and no persistent permission. Every session you approve expires within an hour, and every change an AI client proposes needs a separate approval from you inside 60 seconds.
+
+## Why use it
+
+- **Diagnose without copy-pasting.** The client reads which PHP branch a site uses, whether Composer is available, and whether Apache and MySQL are running, instead of asking you to paste output.
+- **Correct runtime, first time.** An AI tool that knows a project is pinned to PHP 8.4 stops suggesting commands against the wrong CLI.
+- **Attended changes.** Switching a project's PHP version or starting a service becomes a reviewed request rather than instructions you run by hand.
+
+## What a client can read
+
+| Tool | Returns | Requires |
+| --- | --- | --- |
+| `get_stack_status` | Cached Apache and MySQL state, and how old the observation is | Service access |
+| `list_projects` | Shared project IDs, hostnames, enabled state | Project access |
+| `get_project_health` | Enabled state, HTTPS configuration, whether the web folder exists | Project access |
+| `list_php_runtimes` | Installed PHP branches and their status | Runtime access |
+| `get_project_environment_report` | Effective PHP selection and Composer availability for a shared project | Project and runtime access |
+| `request_local_action` | Proposes one operation for your approval | Action requests enabled |
+
+Reads never request a page, never contact the PHP release feed and never prepare files. Paths, credentials and database contents stay private. Only projects you tick are visible; adding a project later grants nothing automatically.
+
+## Pairing a client
+
+1. In **Settings → Local MCP**, choose **Set up a connection**.
+2. Copy the one-time JSON into a trusted client that supports **stdio** MCP servers.
+3. Keep DevStackBox open. Start the client and return to Settings **within two minutes**.
+4. Match the last eight characters of the invitation shown in the app.
+5. Approve only the permissions you need.
+
+Decline anything you did not start. A helper process ID cannot prove which editor is connected, so the match and your approval are what establish trust.
+
+## Approving actions
+
+Read access alone cannot change your stack. Tick **Allow action requests** when connecting, keep **Settings → Local MCP** open, and the client may call `request_local_action`. Review the session, action, target and value, then choose **Approve once** or **Decline** within 60 seconds.
+
+- Service changes may interrupt work in progress.
+- Composer and live checks can execute project code.
+- A schema request shares table names and statistics.
+- Disconnecting does not undo an action already approved.
+
+Clients must send a unique `request_id` of 32 lowercase hexadecimal characters and reuse it for retries. DevStackBox records the ID and outcome under `mcp-receipts-v1` in your local profile, so a repeated ID cannot run twice. If an outcome is unknown, inspect the affected service, project or database before deciding whether to act again. Never retry automatically.
+
+## Security model
+
+- **Off by default.** No pipe exists until you create an invitation.
+- **Local only.** A Windows named pipe restricted to your account and logon session. No TCP port, no remote access.
+- **Single-use invitations** expire in two minutes.
+- **Sessions expire** after at most one hour; closing the app discards them.
+- **Per-action approval**, never a standing grant.
+- **Revoke any time** with **Disconnect** or **Disconnect all**.
+
+Your client may send shared data to its AI provider. Treat the invitation JSON as a secret: keep it out of chat, logs and commits.
+
+## Frequently asked
+
+**Does this expose my machine to the internet?** No. There is no network listener. The transport is a local named pipe and the client must run as you, on the same computer.
+
+**Does it run when DevStackBox is closed?** No. Closing the app ends every session.
+
+**Which clients work?** Any client that launches a local stdio MCP server. Claude Code and VS Code have both been exercised against it.
+
+**Can an AI client edit my code?** Not through this server. Code editing stays in your editor; the MCP integration covers DevStackBox operations.
+
+**Can it change PHP or start services without asking?** No. Those are action requests, each needing **Approve once** inside 60 seconds.
+
+**What if a request times out?** Check the local result before retrying, and reuse the same `request_id`.
+
+## Related
+
+- [Settings](settings) for the tab itself and connection management
+- [PHP and extensions](php) for Composer and per-project runtimes
+- [DEVSTACKBOX.md](https://www.devstackbox.com/DEVSTACKBOX.md) for the AI-tool environment guide

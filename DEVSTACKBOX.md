@@ -2,7 +2,7 @@
 
 > Practical environment context for working on PHP applications served by DevStackBox on Windows. Read this file before choosing PHP, running Composer or Artisan, connecting to MySQL, or changing server configuration.
 
-Maintained: 27 December 2026. Baseline: v0.1.23. Installed builds can differ; verify their behavior. This guide describes the environment, not permission to change it. Follow the user's task and the application's own instructions.
+Maintained: 30 December 2026. Baseline: v0.1.24. Installed builds can differ; verify their behavior. This guide describes the environment, not permission to change it. Follow the user's task and the application's own instructions.
 
 ## Give this file to your AI tool
 
@@ -12,7 +12,7 @@ Suggested prompt:
 
 > Read DEVSTACKBOX.md before working on this application. Discover my actual DevStackBox installation, project document root, PHP runtime and MySQL port. Use those settings for commands and distinguish CLI failures from website failures.
 
-For tools that load project instructions, add a reference to this file in the project's existing AGENTS.md, CLAUDE.md or IDE rules. Do not replace existing project instructions. A Markdown file is portable context; automatic discovery depends on the tool. DevStackBox does not provide a built-in AI agent, MCP server or public service-control CLI.
+For tools that load project instructions, add a reference to this file in the project's existing AGENTS.md, CLAUDE.md or IDE rules. Do not replace existing project instructions. A Markdown file is portable context; automatic discovery depends on the tool. DevStackBox has no built-in AI agent and no public service-control CLI. Since v0.1.23 it does provide an opt-in local MCP server: see https://www.devstackbox.com/docs/user-guide/local-mcp. It is off until a person pairs a client in Settings, runs over a local Windows named pipe with no network listener, and requires per-action approval.
 
 ## First checks
 
